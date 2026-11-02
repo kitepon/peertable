@@ -15,7 +15,7 @@ function walk(dir) {
   }
 }
 walk(root)
-for (const name of ['client.mjs', 'parent-client.mjs', 'parent-kind.mjs']) files.push(join(root, '../../room', name))
+for (const name of ['client.mjs', 'diagnostics.mjs', 'parent-client.mjs', 'parent-kind.mjs']) files.push(join(root, '../../room', name))
 files.sort((a, b) => relative(root, a).localeCompare(relative(root, b), 'en'))
 const hash = createHash('sha256')
 for (const file of files) {

@@ -126,9 +126,10 @@ check('CLI は roles 無しで SEAT_ROLE_REQUIRED',
 
 const server = await readFile(join(root, 'room/server.mjs'), 'utf8')
 check('server は役割不足の 400 を足していない', !/SEAT_ROLE_REQUIRED/.test(server))
+const ui = await readFile(join(root, 'room/web-ui.mjs'), 'utf8')
 check('チップに roles/model×effort/mission を出す',
-  server.includes('Array.isArray(m.roles)') && server.includes('[m.model,m.effort]')
-    && server.includes('[rolesText,settingsText,m.mission]'))
+  ui.includes('Array.isArray(m.roles)') && ui.includes('[m.model,m.effort]')
+    && ui.includes('[rolesText,settingsText,m.mission]'))
 
 const client = await readFile(join(root, 'room/client.mjs'), 'utf8')
 check('MCP members は memberLine を返す', client.includes('members.map(memberLine)'))

@@ -128,3 +128,7 @@ Mermaid sourceからSVGを実際に描画し、全図を画像として目視す
 6. 図を描画して目視し、差分・試験結果・未確認/既知制限を固定候補へ結びつける。適用済みAstra xhighで責務と全接続/状態/失敗経路を最終確認する。所見は同じ任務で解消し、実装修正が必要ならSolへまとまりで戻す。
 
 通常checkout、旧90d6e1c、初回Claude原因unknown、次配備QNAP等の未実測条件は維持する。完成候補をレヴィアタンへ返すまで専任を持つ。公開・実機配布・稼働席/本番の停止再起動は今回の完了条件に含めない。
+
+## 実装時の接続具体化
+
+R1のUIはserverの既存心拍値を第二引数heartbeatMsで受ける。HTMLの値を変えず、serverへの逆参照をなくす。R2の既存STATUS_STALE_MSはmember-viewからexportし、serverのbridgeHealthと同じreadonly値を共有する。R3のrunDiagnosticsはclientの既存MCP_VERSIONを第二引数で受け、二つの版数源の比較を保つ。いずれも同梱module内部の引数で、CLI/HTTP/MCPの公開引数は追加しない。
