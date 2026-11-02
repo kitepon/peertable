@@ -9,7 +9,7 @@ flowchart TD
   Serial --> Dispatch["dispatch: 現在member宛先・未配達をpendingへ"]
   Dispatch --> Flush["flushSeat: read_seq ack照合"]
   Flush -->|"既読"| Ack["deliveredを保存→acked_read receipt"]
-  Flush -->|"未読"| Observe["wake: launch-phase/本人性/既知承認を照合"]
+  Flush -->|"未読"| Observe["wake: launch-phase・現行session・生存・既知承認"]
   Observe -->|"送信前"| Hold["held=SEND_OUTCOME_UNKNOWNを永続保存"]
   Hold --> Send["公開pty_sendを一回"]
   Send -->|"統合receipt成立"| Save["delivered永続保存→pending削除"]
@@ -32,5 +32,7 @@ flowchart TD
 `advanceLastSeq`は連続seqの各対象がdelivered、または送信中でないheldになれば前進する。heldは「成功」ではなく再送しない終端であり、roomのfailed receiptはそのまま残る。対象外になった席は`reconcileSeats/forgetSeat`で候補から外す。delivered集合には150周期の打切りも保存されるので、その内部名を外部の配達成功と解釈しない。
 
 `refreshMembers`失敗は直前の観測を保持し、起動引数や既定socketへ縮退しない。初期の空観測から勝手に席を作らない。`passKnownSeatApproval`は既存の公開approval窓口へ一回許可だけ返し、未知dialogを承認しない。`held`は送信直前に保存、`sending/pending/flushing`はprocessメモリである。
+
+`wake`はmemberから現在のsession IDを取得してAitermへ生存照会する。Peertable側で保存済みPID/開始identityとの一致を再比較する経路ではない。公開入力窓口の保護とPeertable自身の照合を混同しない。
 
 停止判定に使う`bridgeRecordLive`の実装はPIDへのsignal0と90秒以内のprogress timestampであり、OS開始identityの照合ではない。起動lockは10秒、旧record stopはTERM5秒→KILL3秒→不在確認。これを親watcherやalarmの停止保証と同一に描かない。新たな取消APIはない。signal中断時はheld、起動recordと進行timestamp、room receiptを別々に確認する。

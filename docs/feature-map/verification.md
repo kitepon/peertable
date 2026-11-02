@@ -1,6 +1,6 @@
 # 確認範囲と残る実測
 
-base `ab7474518da50e02e2e18fb5b62a92969b78a456`、専用branch `refactor/feature-map-20261102`。初期図 `62e6243`→Astra設計 `dca5019`→責務移動 `7970921`→図/正典同期という順で保存。最終Astra整合はこの文書作成時点で未実施。公開・本番反映の許可や完了を表さない。
+base `ab7474518da50e02e2e18fb5b62a92969b78a456`、専用branch `refactor/feature-map-20261102`。初期図 `62e6243`→Astra設計 `dca5019`→責務移動 `7970921`→図/正典同期`464a703`→[Astra最終整合と文書所見解消](final-review.md)という順で保存。公開・本番反映の許可や完了を表さない。
 
 | 確認 | 根拠と範囲 |
 | --- | --- |
@@ -10,8 +10,9 @@ base `ab7474518da50e02e2e18fb5b62a92969b78a456`、専用branch `refactor/feature
 | ローカル製品runner | run-product-ci exit0。構文、runtime、統合配送fixture、親spool/MCP、receipt、UTF8、Windows adapter fixture、配置、docsと診断。3OS/実席の受入ではない |
 | focused試験 | avatar色/live flow/routing/summary/UTF8/effective-status/archive成功。初回の心拍引数漏れは修正後再確認 |
 | 隔離実ブラウザ | 自分のloopback serverとfixture member/履歴をChromeで読取。初期DOMとSSEからの1件追加、pageerrorなし。browser-smoke.json/png。server/browser/一時DATAを終了・撤去 |
-| pack | scripts無効のlocal packにnew3module、展開診断ready、意図的版不一致fail/exit1。registry導入ではない。途中控えは固定候補へ最後に結び直す |
-| 描画 | 初期8SVGを保存。現行15図をfiguresへ描画し全図をSolで目視。重なり修正/分割後のsource/output SHA・tool版・目視結果をrender manifestへ保存。sourceだけで描画成功としない |
+| pack | scripts無効のlocal packにnew3module、122 runtime/script bytes一致、展開した4entry exit0、意図的版不一致fail/exit1。最終候補とも全同梱fileを照合。registry導入ではない |
+| 描画 | 初期8図とSol15図を履歴保存。最終15図をfiguresへ再描画しAstraで目視。source/output SHA・tool版・目視結果はrender-final/manifest.json。sourceだけで描画成功としない |
+| 最終文書検査 | docs/CI contractを再確認。runtimeは全体runner実行版から不変のため無関係な全試験を繰り返さない |
 
 ## baseから残る失敗
 
@@ -26,4 +27,4 @@ member-activity-fx、member-role-display、read-ackの追加試験は同じbase�
 - 3bridgeは同じ本人性/停止証明ではない。room保存、外部受付、receipt、画面反映、AI処理完了も別の事実。特定の表示値で他段階の成功を補わない。
 - 隣接製品内部は対象外。既存Lattice契約module importとSteer emitted-by JSON読取の互換接点は[資材](assets.md)/[親配送](parent.md)へ明記。
 
-検証原本の絶対root: `/srv/bellteam/bots/bot-2cb22a38/artifacts/peertable-feature-map-20261102/`。固定SHA/差分/最終検証は最終確認時にmanifestへ結合する。
+検証原本の絶対root: `/srv/bellteam/bots/bot-2cb22a38/artifacts/peertable-feature-map-20261102/`。固定SHA/差分/最終検証は`final-candidate-manifest.json`へ結合。未着地候補は既存release gateの祖先条件を満たさず、公開可能扱いにしない。

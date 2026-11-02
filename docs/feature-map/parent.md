@@ -8,10 +8,10 @@ flowchart TD
   Connect["connectParent: 自分のMCP/hookだけ配置"] --> Registered["登録済み / 会話反映はrestart_required"]
   MCP["親MCP parent_join"] --> Caller["harnessProcess / parentFromRequest / 公開本人性"]
   Caller --> Join["joinEndpoint: 同名spool継承または新規"]
-  Join --> Channel["共通部品openChannel→rebind"]
+  Join --> Channel["openChannel→新binding保存→旧channel close・取下げ"]
   Channel --> Start["索引・room member登録→startEndpoint"]
   Start --> Watch["parent-watch: HTTP/SSE追従"]
-  Watch --> Event["saveEvent / cursor: atomic spool記録"]
+  Watch --> Event["saveEvent→saveCursor: 別々のatomic更新"]
   Event --> Ready["ready→sending: deliverReady"]
   Ready --> Send["Steer sendToChannel"]
   Send -->|"Codex queue受付"| Submitted["submitted + queue ID/時刻"]
@@ -22,10 +22,11 @@ flowchart TD
   Submitted --> Receipt["flushReceipts: roomへrevision付き受付/出力証拠"]
   Unknown --> Receipt
   Receipt -->|"HTTP失敗"| Retry["receipt.pending保持 / receiptだけ再試行"]
-  Rejoin["同名parent_join"] --> Rebind["旧channel close / 未受取のwithdraw成立だけreadyへ"]
-  Rebind --> Channel
-  Leave["parent_leave / teardown / 親process終了"] --> Stop["channel close→所有watcher停止→ready失敗記録→索引解除"]
+  Rejoin["同名parent_join"] --> Join
+  Leave["parent_leave / teardown"] --> Stop["channel close→所有watcher停止→ready失敗記録→索引解除"]
   Stop --> Preserve["親harness・保存本文・unknownを保持"]
+  Exit["親process消失をwatcherが観測"] --> End["channel close→ready失敗・receipt/health→exit時索引解除"]
+  End --> Preserve
 ```
 
 [描画SVG](figures/parent-1.svg)
@@ -54,6 +55,8 @@ flowchart TD
 
 `syncStates/readEmittedBy`は、出力経路のreasonを共通profileの`steer-channels/.../emitted/*.json`のbyから読む既存互換接点も持つ。共通製品の内部を本任務で変更せず、この読取を純粋な公開API呼出しと表現しない。読めなければ汎用parent_receiver_output理由へ落ちる。
 
-`flushReceipts`は送信時receiptのdigestが現在も同じ時だけpending解除/失敗診断を更新し、古いHTTP結果で新しい状態を潰さない。room側のendpoint/revision照合と組にする。失敗はreceipt_errorとしてhealthへ反映する。watcherはSSE/HTTPの本文保存とsource cursor更新、毎秒の状態/receipt同期を持ち、親process消失ならchannel/ready本文を閉じ索引を外す。明示stopは本人性一致watcherだけを最大3秒待つ。親harness、過去本文、unknownは停止対象ではない。
+`flushReceipts`は送信時receiptのdigestが現在も同じ時だけpending解除/失敗診断を更新する。成功時のreceipt_error解除はdigest条件の外にある。room側のendpoint/revision照合と組にし、古いHTTP応答でreceipt本文を上書きしない。watcherはSSE/HTTPの本文保存とsource cursor更新を持つ。毎秒の同期はsendingがある時だけで、その他はmaintainReceiverから同期する。親process消失ならchannelを閉じreadyをfailedへ、receipt/health送信後のexit処理で索引を外す。明示stopは本人性一致watcherだけを最大3秒待つ。親harness、過去本文、unknownは停止対象ではない。
+
+`rebind`は新bindingを保存してから旧channelを閉じる。旧close失敗でも新bindingが残り得る。旧channelが非Codexで取下げ成立したsendingだけreadyへ戻し、それ以外はsyncStatesの観測を待つ。停止処理も複数操作であり、watcher停止失敗時に索引解除まで済んだとは返さない。
 
 `parent-platform.mjs`はLinux procのboot/start tick、Darwin ps/lsof、Windows CIMで本人を解決する。判定API失敗と消失を区別する。Windowsの存命はhandle＋開始時刻で照合、close失敗もtyped error。`parent-process.mjs:launchDetached`はWin WMI→bootstrap→watcherの15秒handshakeを持ち、環境値をargvへ置かない。watcherの異常終了や起動未確認をarmed成功にしない。OS差の実機確認は今回の対象外。

@@ -1,6 +1,6 @@
 # 実ファイル・関数の索引
 
-各機能図の対応表からこの索引へ進み、実ファイルへ辿る。これはソースから生成したsymbol索引であり、全分岐の精読や動作試験の証明ではない。読取・実測の範囲は[確認範囲](verification.md)を参照。
+各機能図の対応表からこの索引へ進み、実ファイルへ辿る。これはソースから生成し、最終確認で誤った項目を除いたsymbol索引であり、全分岐の精読や動作試験の証明ではない。読取・実測の範囲は[確認範囲](verification.md)を参照。
 
 | file | 関数・入口 |
 | --- | --- |
@@ -14,13 +14,13 @@
 | [room/parent-client.mjs](../../room/parent-client.mjs) | runParentClient |
 | [room/parent-kind.mjs](../../room/parent-kind.mjs) | isParentMember, parentRecipients |
 | [room/server.mjs](../../room/server.mjs) | rowToMember, putMember, normalizeMemberMeta, loadRoom, readMessages, classifyDeniedWrite, bridgeHealth, readActivityMessages, deliveryPlanFor, parentName, normalizeAudience, emitMember, post, http.createServer routes |
-| [room/smoke-client.mjs](../../room/smoke-client.mjs) | CallToolRequestSchema handler, subscribe |
+| [room/smoke-client.mjs](../../room/smoke-client.mjs) | send, wait（旧stdio smoke補助入口、現行製品runnerの通常入口ではない） |
 | [room/web-ui.mjs](../../room/web-ui.mjs) | UI, inline, md, render, renderBridges, refreshMembers, hideMeta, showMeta, markActive, isCompletion, celebrate, apply, catchUp, connect, INDEX |
 | [scripts/markdown-link-targets.mjs](../../scripts/markdown-link-targets.mjs) | markdownLinkTargets, relativeMarkdownTarget, htmlLinkTargets, walkMarkdown, walkHtml |
 | [scripts/prepublish.mjs](../../scripts/prepublish.mjs) | CLI/main script |
 | [scripts/run-product-ci.mjs](../../scripts/run-product-ci.mjs) | run, scriptsWithExtension |
 | [scripts/verify-release-commit.mjs](../../scripts/verify-release-commit.mjs) | verifyReleaseCommit |
-| [skill/scripts/aiterm-client.mjs](../../skill/scripts/aiterm-client.mjs) | AitermClient, CallToolRequestSchema handler, subscribe |
+| [skill/scripts/aiterm-client.mjs](../../skill/scripts/aiterm-client.mjs) | AitermClient.connect/call/structured/requireUnifiedSend/sessions/observe/close |
 | [skill/scripts/alarm-bridge.mjs](../../skill/scripts/alarm-bridge.mjs) | stopRecorded, wake, tick |
 | [skill/scripts/alarm-condition.mjs](../../skill/scripts/alarm-condition.mjs) | latticeTaskAvailable |
 | [skill/scripts/alarm-set.sh](../../skill/scripts/alarm-set.sh) | CLI/main script |
@@ -96,7 +96,7 @@
 | [skill/scripts/seat-credential.mjs](../../skill/scripts/seat-credential.mjs) | CLI/main script |
 | [skill/scripts/seat-identity.mjs](../../skill/scripts/seat-identity.mjs) | hashArgv, observePidCommand, parseWinCreationDate |
 | [skill/scripts/seat-launch-phase.mjs](../../skill/scripts/seat-launch-phase.mjs) | isSeatLaunching, beginSeatLaunch, endSeatLaunch |
-| [skill/scripts/seat-observer.mjs](../../skill/scripts/seat-observer.mjs) | SeatObserver, http.createServer routes |
+| [skill/scripts/seat-observer.mjs](../../skill/scripts/seat-observer.mjs) | SeatObserver.read/cycle |
 | [skill/scripts/seat-session.mjs](../../skill/scripts/seat-session.mjs) | seatSessionId, findSeatSession |
 | [skill/scripts/seat-status-bridge.mjs](../../skill/scripts/seat-status-bridge.mjs) | seats, send, serverKeepsStatus, nudgeIfDropped, patrolClaims, beatBridge, recordReady, tick, die, guardedTick |
 | [skill/scripts/seat-usage.mjs](../../skill/scripts/seat-usage.mjs) | supportsMemberObservation, resolveLatticeExecutable, resolveLatticeInvocation, parsePostTokenEnvFile, resolvePostToken, decideBridgeContinuation, STOP_DECLARATION, patrolTargets, combineSeatLamp, parentWatchShouldNotify |
@@ -109,3 +109,16 @@
 | [skill/scripts/upgrade-team-assets.sh](../../skill/scripts/upgrade-team-assets.sh) | CLI/main script |
 | [skill/scripts/wakeup-bridge.mjs](../../skill/scripts/wakeup-bridge.mjs) | acquireStartupLock, readRecord, writeRecord, touchProgress, stopRecorded, beatBridge, notifyParentOfFailure, postReceipt, forgetSeat, reconcileSeats, refreshMembers, markReady, loadDeliveryState, saveDeliveryState, deliveryKey, recipientNames, advanceLastSeq, passKnownSeatApproval, wake, dispatch, flushSeat, dispatchNew, catchUp, onHeartbeat |
 | [skill/scripts/wakeup-delivery.mjs](../../skill/scripts/wakeup-delivery.mjs) | BROADCAST_RECIPIENT, ROOM_UPDATE_FALLBACK, memberHarness, collapseWakeBody, formatWakeNotice, memberDeliveryMode, deliveryFailureCode, isWakeupBridgeTarget, isIdleSelfWake |
+
+## 生成物・配布の入口
+
+| file | 接続 |
+| --- | --- |
+| [done.sh](../../skill/templates/done.sh) | 証跡検証、feat着地、todo done、再読、compile/push、room通知。[資材の詳細](assets.md) |
+| [independence-refresh.sh](../../skill/templates/independence-refresh.sh) | 引数/PEERTABLE_PLANとLATTICE_CLIを読む生成wrapper、witnessを検証し公開Lattice compileへ渡す |
+| [gen-plan.mjs](../../skill/templates/gen-plan.mjs) | greeter固定例。一般setupや現在の工程正本ではない |
+| [package.json](../../package.json) / [Dockerfile](../../room/Dockerfile) | bin/files/同梱依存とserver imageのCOPY |
+| [publish.yml](../../.github/workflows/publish.yml) / [product-full-ci.yml](../../.github/workflows/product-full-ci.yml) | 公開hook・既定branch gateと製品所有3OS runner |
+| [compose.yaml](../../deploy/compose.yaml) / [配備正本](../../deploy/README.md) | image・volume・秘密供給・復旧条件 |
+
+`archive-room-log.py`は旧単独export補助。現行teardownのログ控えは`teardown.mjs:archiveLog`が所有する。wrapper/例示/履歴を、現在の主要経路にすべて含まれると読まない。

@@ -10,9 +10,9 @@ flowchart TD
   Kind -->|"GET"| Read["messages / members / deliveries / summary"]
   Read --> Derive["bridgeHealth / effectiveStatus / memberActivity / deliveryPlanFor"]
   Derive --> Reply["JSON応答: 保存と配達を別表示"]
-  Kind -->|"書込"| Auth{"token照合"}
+  Kind -->|"書込"| Auth{"token設定時に照合"}
   Auth -->|"不一致"| Denied["403 / bridge認証失敗の観測"]
-  Auth -->|"一致"| Validate["本文・宛先・receipt世代の検証"]
+  Auth -->|"一致 / 未設定"| Validate["本文・宛先・receipt世代の検証"]
   Validate -->|"入力拒否"| Invalid["400 / 409 を呼出し元へ"]
   Validate -->|"発言"| Append["post: log.jsonlへ同期追記"]
   Append -->|"保存成立後"| Push["SSE発言 / room_saved応答"]
@@ -72,6 +72,8 @@ sequenceDiagram
   Client->>Server: messages since cursor
   Server-->>Client: 保存本文
   Client->>Client: boundedUnreadで返却範囲・cursor/ackSeq更新
+  Client->>Server: rosterTextでmember取得
+  Note over Client,Server: 後段失敗時もcursor/ackSeq保持
   Client-->>Agent: 本文とmember情報
   Agent->>Client: 次のpost
   Client->>Server: 本文＋取得済ackSeq
@@ -86,3 +88,5 @@ sequenceDiagram
 [描画SVG](figures/room-2.svg)
 
 `message-bounds.mjs`の上限で返していない未読までcursorを進めない。clientの通知channelは本文の代わりではない。ブラウザは`connect`再接続、心拍のhead差分と無音を検知し`catchUp`する。明示の取消APIはなく、stdio/HTTP切断やprocess中断を完了した取消へ読み替えない。clientが取得した本文をAIが処理し終えた事実は、別の発言・工程記録で確認する。
+
+ただし`read_unread`のcursor/ackSeq更新は`rosterText`とMCP応答より前である。後段取得や応答失敗で更新を戻す処理はないため、「AIへの返却を確認した位置」とは同一でない。serverの`post`もメモリseqを増やしてからJSONLへ追記し、追記失敗時にseqを戻さない。保存・応答・表示を一括成功として扱わない。これは現行の静的確認であり、既存read-ack再現試験の失敗原因を特定したものではない。

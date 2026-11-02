@@ -5,12 +5,15 @@
 
 ```mermaid
 flowchart TD
-  Cmd["CLI / legacy-entry"] --> Scaffold["scaffoldProject: validation・所有記録"]
+  Cmd["CLI / legacy-entry"] -->|"setup"| Scaffold["scaffoldProject: validation・所有記録"]
+  Cmd -->|"resume"| Resume["resumeProject: 公開観測→復帰対象判定"]
   Scaffold -->|"新規"| Setup["setupProject: connect→ensureRuntime"]
-  Scaffold -->|"既setup"| Resume["resumeProject: 公開観測→復帰対象判定"]
+  Scaffold -->|"既setup"| Resume
   Scaffold -->|"初期保存失敗"| Undo["今回作った足場だけ撤去・元errorを返す"]
   Resume -->|"生存不明"| Unknown["typed error・再作成しない"]
-  Resume -->|"停止を確認"| Launch["launchSeat: 下図へ"]
+  Resume -->|"再起動対象を確定"| Assets["connect・管理資材/MCP同期"]
+  Assets --> Launch["欠けた席だけlaunchSeat: 下図へ"]
+  Launch --> Runtime["ensureRuntime→heartbeat/probe確認→CLI結果"]
 ```
 
 [描画SVG](figures/lifecycle-1.svg)
@@ -29,6 +32,7 @@ flowchart TD
   Phase -->|"途中失敗"| Rollback["leaveで撤去・撤去も失敗ならAggregateError"]
   Ledger -->|"途中失敗"| Rollback
   Brief -->|"途中失敗"| Rollback
+  Result -->|"台帳確認失敗"| Rollback
   Result --> Final["finally: phase解除・自分のMCP close"]
   Rollback --> Final
 ```
@@ -39,12 +43,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  Change["changeSeat: idle確認"] -->|"同harness"| Configure["公開configure→台帳/履歴読戻し"]
+  Change["changeSeat: idle確認"] -->|"同harness"| Configure["公開configure→台帳更新"]
   Change -->|"別harness"| Launch["launchSeat"]
-  Launch -->|"変更失敗"| Restore["元本人が消えた時だけ旧設定へ一回戻す"]
+  Configure --> Verify["台帳・履歴の読戻し"]
+  Launch -->|"成功"| Verify
+  Launch -->|"変更失敗"| Restore["元本人の生存一致を確認できなければ一回復元"]
   Leave["leaveSeat"] --> Stop["公開close→session不在確認"]
   Stop --> Remove["member削除読戻し→設定/credential/phase撤去"]
-  Configure --> Return["結果 / typed errorをCLIへ"]
+  Verify --> Return["結果 / typed errorをCLIへ"]
   Restore --> Return
   Remove --> Return
 ```
@@ -64,7 +70,9 @@ leave/parent_leave/teardownは明示停止操作。SIGINT/強制終了は同じ�
 
 `launchSeat`は120秒のmodel事前実測（Cursorは公開起動/close）、room登録90秒、初回指示のbusyまたはwait_process完了60秒を別に確認する。Grokの事前実測homeはfinally撤去。席のhome/credentialはprepare以降の自分の所有物。catchが始まる以前の処理と、launch済みの撤去補償を同じ原子操作としない。送信receiptだけで実ターン開始を返さない。初回指示が無い時のturn_started=falseも正常なready結果である。
 
-`changeSeat`は同じ設定なら副作用なしでunchanged。同harnessではidle確認後の公開configureと台帳/履歴読戻し、別harnessではlaunchと条件付き一回復元を持つ。元processの本人がまだ生きている場合は復元launchを重ねない。変更後の台帳不一致と履歴確認失敗は別errorで、確定済み変更をなかったことにしない。
+`changeSeat`は同じ設定なら副作用なしでunchanged。同harnessではidle確認後の公開configureと台帳/履歴読戻し、別harnessではlaunchと条件付き一回復元を持つ。元processのPID/開始identity・exists・harness_aliveがすべて一致していれば復元launchを重ねない。それ以外は一致不明も含めて一回復元へ進むので、「元席の消失確認だけが復元条件」とは描かない。変更後の台帳不一致と履歴確認失敗は別errorで、確定済み変更をなかったことにしない。
+
+launchのcatchはagent_launch試行印があればleave、試行前ならcredential撤去へ分岐する。phase解除と自分のMCP closeはfinally内の順次処理。初回指示のwait_processはdetachedで起動し、busy観測でlaunchが返ってもwaiterを終了する処理はない。残存observerの寿命までlaunch完了の保証に含めない。これらは現行挙動の説明で、修理は行っていない。
 
 resume/setupは資材とroom MCPを同期してからruntimeを確認する。`ensureBridge`はrecordのlive/版/digestが一致すれば再利用し、必要時だけ旧bridge停止→公開session close→新起動→15秒readyを持つ。親receiverはparentRuntimeStatusで故障/restart_requiredを区別する。`verifyProjectRuntime`のprobe保存・配達確認は別段階。今回これらを稼働席へ実行していない。
 

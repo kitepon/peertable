@@ -34,7 +34,7 @@ flowchart TD
   Land --> Receipt["run list/observeのschema・対象receiptを照会"]
   Receipt --> Done["未doneだけ証跡blob/digest＋同じtest-resultでtodo done"]
   Done --> Read["todo showを読戻しdone確認"]
-  Read --> Compile["witnessがあればindependence compile→対象commit→upstream push"]
+  Read --> Compile["任意のcompile/commit後、upstreamがあればpush"]
   Compile --> Warn["未accept/未着地/pane不足を別軸で表示"]
   Warn --> Post["post-messageでroomへクローズ1通"]
   Done -->|"失敗"| Temp["EXIT trap: descriptor/test-result一時file撤去"]
