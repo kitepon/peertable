@@ -125,3 +125,5 @@ Claude Code channelsを使う接続では、公式の対応範囲と起動条件
 ---
 
 Built at [kitepon.dev](https://kitepon.dev) — **面白いを見つけ、／面白いを動かす。**
+
+機能と状態の所有、失敗・停止から実装まで辿る[機能図](https://github.com/kitepon/peertable/blob/main/docs/feature-map/README.md)を用意している。
