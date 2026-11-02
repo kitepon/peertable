@@ -8,8 +8,8 @@ base `ab7474518da50e02e2e18fb5b62a92969b78a456`、固定branch `refactor/feature
 
 | 到達点 | 状態・根拠 |
 | --- | --- |
-| 初期図 | Sol Highの実読を反映中。初期図と未調査を保存。描画・最終整合はまだ |
-| 設計 | Astra xhighで次工程。整理案・不採用理由・変更窓口全caller/test/fixture/exportを固定する |
+| 初期図 | Sol Highの実読を初期8図と未調査台帳へ保存。commit `62e6243`。描画・最終整合はまだ |
+| 設計 | 適用済みAstra xhighで[整理設計](feature-map/design.md)を作成。UI/member値計算/package診断を分離し、保存・配達・停止の既存policyを保つ。全参照確認計画と未読を固定。実装前 |
 | 実装 | 未着手。設計後にSol Highで段階実装 |
 | 最終図・検証 | 未着手。描画、関連/全体確認、Astra xhighの整合確認が残る |
 
