@@ -53,12 +53,13 @@ class DeploymentTests(unittest.TestCase):
                 self.assertFalse((self.root / ".env").exists())
 
     def test_up_uses_resolved_environment_and_stops_if_op_fails(self):
-        bin_dir = self.root / "bin"
-        bin_dir.mkdir()
-        fake_op = bin_dir / "op"
+        bin_dir = self.root / ".local" / "bin"
+        bin_dir.mkdir(parents=True)
+        fake_op = bin_dir / "dotagents-op-run"
         fake_op.write_text('''#!/bin/sh
 [ "$PWD" = "$EXPECTED_CWD" ] || exit 91
-[ "$1" = run ] && [ "$2" = --env-file=op.env ] && [ "$3" = -- ] || exit 92
+[ "${OP_SERVICE_ACCOUNT_TOKEN+x}" != x ] || exit 94
+[ "$1" = --env-file ] && [ "$2" = op.env ] && [ "$3" = -- ] || exit 92
 [ "${OP_FAIL:-0}" = 0 ] || exit 17
 shift 3
 export PEERTABLE_POST_TOKEN=resolved-fixture
@@ -71,7 +72,7 @@ printf '%s\\n' "$@" > "$EXPECTED_CWD/docker-called"
 ''')
         fake_op.chmod(0o700)
         fake_docker.chmod(0o700)
-        self.env.update(PATH=str(bin_dir) + os.pathsep + self.env["PATH"], EXPECTED_CWD=str(self.root))
+        self.env.update(PATH=str(bin_dir) + os.pathsep + self.env["PATH"], HOME=str(self.root), EXPECTED_CWD=str(self.root), OP_SERVICE_ACCOUNT_TOKEN="shared-fixture-must-not-be-used")
         (self.root / ".env").write_text("PEERTABLE_POST_TOKEN=stale-fixture\n")
         command = ["sh", str(self.root / "up.sh")]
         self.assertEqual(subprocess.run(command, env=self.env, capture_output=True).returncode, 0)

@@ -21,11 +21,11 @@ docker compose --env-file /dev/null up -d room
 **本番ホストでは build しない。** image は開発マシン（Mac）で焼き、`docker save | ssh docker load` で運んで、MS-A2 では `compose up` だけを叩く。2026-08-08 の ext4 障害で build 同居のコストが顕在化したことへの構造対処（因果は未確定だが、build と本番常駐を同じホストに置く理由は元から無い）。
 
 - MS-A2 の `~/peertable/` は **git 管理外**。`deploy/` と `room/` がファイルとして置かれているだけで、**`git pull` は使えない**（2026-08-08 実測）
-- 書込トークンの正本は1Passwordの保管庫「開発工場」。MS-A2 の `~/peertable/deploy/op.env` に `PEERTABLE_POST_TOKEN=op://保管庫ID/項目ID/credential` の参照だけを置く。**通常のdeployで値を変更しない**
+- The main-server consumer reads the copy in the host vault via `~/peertable/deploy/op.env`: `PEERTABLE_POST_TOKEN=op://VAULT_ID/ITEM_ID/credential`. Sakura supplies those IDs. Keep the application token value unchanged; old shared-vault items are managed by Sakura.
 - 会話ログは named volume `peertable_room-data`。**image を入れ替えても消えない**（2026-08-08 の deploy で実証済み）
 - Mac は Apple Silicon、MS-A2 は amd64。**`--platform linux/amd64` の指定が要る**
 
-`op.env`は`kite`所有、権限`0600`で保持する。値を含む平文`.env`は通常運用では置かない。`kite`のlogin shellで[up.sh](up.sh)を実行し、[op run](https://www.1password.dev/cli/reference/commands/run)が取得した値をDocker Composeへ渡す。Composeはシェルの環境変数を展開し、`--env-file /dev/null`で既存`.env`への依存を外す。必須変数の`${PEERTABLE_POST_TOKEN:?…}`により、未設定・空の値なら起動を拒否する。opの取得に失敗した時もComposeは実行されない。
+Keep `op.env` owned by `kite` with mode `0600`; it contains references only. [up.sh](up.sh) invokes the host-owned `~/.local/bin/dotagents-op-run --env-file op.env -- python3 ./deploy-room.py`. The wrapper uses the host read-only credential supplied through systemd-creds and removes the service-account token and shell startup environment from the child. `up.sh` unsets an inherited `OP_SERVICE_ACCOUNT_TOKEN` immediately before the wrapper, which otherwise prioritizes that token over the host credential. A login shell is unnecessary. Compose receives the resolved application variable and uses `--env-file /dev/null`; missing or empty application values remain errors. A wrapper failure prevents Compose from running.
 
 opを呼ぶのは手動の起動・入替の時だけ。1回のCLI呼び出しでもAPIの消費が複数回になる場合がある。作成後のDockerの`restart: unless-stopped`は保存済みの環境変数を使い、1Passwordを読み直さない。Service Accountをコンテナへ渡さず、コンテナへ設定ファイルもマウントしない。Dockerの保存済み環境にはトークンが残る。
 
@@ -85,7 +85,7 @@ ssh main-server "grep image: ~/peertable/deploy/compose.yaml"
 `deploy/compose.yaml` の `image:` を新しいタグへ書き換え、MS-A2 の `~/peertable/deploy/compose.yaml` へ反映してから:
 
 ```bash
-ssh main-server "bash -lc 'cd ~/peertable/deploy && sh ./up.sh'"
+ssh main-server "cd ~/peertable/deploy && sh ./up.sh"
 ssh main-server "docker ps --filter name=peertable-room --format '{{.Names}}\t{{.Status}}\t{{.Image}}'"
 curl -sS -o /dev/null -w "%{http_code}\n" http://192.168.1.2:18860/api/<room>/members
 ```
@@ -120,7 +120,7 @@ curl -sN --max-time 30 https://peertable.kitepon.dev/api/<room>/events | head -6
 ```bash
 ssh main-server "docker images peertable-room --format '{{.Tag}}'"   # 戻り先が在るか **先に** 確認する
 # compose.yaml の image: を旧タグへ戻して
-ssh main-server "bash -lc 'cd ~/peertable/deploy && sh ./up.sh'"
+ssh main-server "cd ~/peertable/deploy && sh ./up.sh"
 ```
 
 **戻り先が無い状態で切り替えない。** 入れ替え前に必ず `docker images` を見る。MS-A2では稼働中と直前の戻し用の2世代を残し、それより古い成功済みimageは受入後の自動整理で処理する。
@@ -132,13 +132,13 @@ ssh main-server "bash -lc 'cd ~/peertable/deploy && sh ./up.sh'"
 参照からの読込みと平文復旧を事前に試す。以下の`--check`は、値を表示せず、一時的な0600ファイルを生成・照合して削除する。既存`.env`があれば、その内容との一致も確認する。
 
 ```bash
-ssh main-server "bash -lc 'cd ~/peertable/deploy && op run --env-file=op.env -- python3 restore-env.py --check'"
+ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/dotagents-op-run --env-file op.env -- python3 restore-env.py --check"
 ```
 
 移行前の起動方法へ戻す必要がある場合は、同じ参照から`.env`を作り直し、従来どおりComposeを実行する。復旧スクリプトは既存`.env`を上書きせず、未設定・空・未展開の参照も拒否する。
 
 ```bash
-ssh main-server "bash -lc 'cd ~/peertable/deploy && op run --env-file=op.env -- python3 restore-env.py'"
+ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/dotagents-op-run --env-file op.env -- python3 restore-env.py"
 ssh main-server "cd ~/peertable/deploy && docker compose up -d room"
 ```
 

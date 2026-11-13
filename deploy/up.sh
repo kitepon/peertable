@@ -1,5 +1,7 @@
 #!/bin/sh
-# Run from a login shell so the host's 1Password service account is available.
+# The host wrapper resolves references without passing its credential to the child.
 set -eu
 cd -- "$(dirname -- "$0")"
-exec op run --env-file=op.env -- python3 ./deploy-room.py
+unset BASH_ENV ENV
+unset OP_SERVICE_ACCOUNT_TOKEN
+exec "$HOME/.local/bin/dotagents-op-run" --env-file op.env -- python3 ./deploy-room.py

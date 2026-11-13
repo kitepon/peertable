@@ -10,8 +10,12 @@
 | package/CI | files指定→npm pack/publish→利用者導入。ci.ymlのUbuntu deployment jobは標準Pythonで受信/保持/復旧のtest_*.pyを実行。試験tempdirはfinally回収、共有runner内部は製品の削除範囲外 |
 | image build | room/Dockerfile限定COPY→開発機Docker image。現用/直前/他者参照を保護、共有build cacheは製品がpruneしない |
 | 運搬（今回修理） | export-image.sh→開発機docker save→SSH stdin→receive-image.py→QNAP専有stage→hash/identity検証→content-addressed tar/hash→送信元の同ID/全container無参照を確認→その自製品tagだけ撤去。ローカルtarを生成しない |
-| 配備 | up.sh→op run→deploy-room.py:deploy→flock/pending→Compose→accept→current/previous/accepted→cleanup |
+| Deployment | up.sh -> host-owned `~/.local/bin/dotagents-op-run --env-file op.env` -> deploy-room.py:deploy -> flock/pending -> Compose -> accept -> current/previous/accepted -> cleanup |
 | 回収（今回修理） | cleanup→全image/container inventory→現用/直前archive検証→受入済で未参照の旧roomタグ削除→再inventory→不存在の旧受入archive/hash/旧receipt回収→履歴圧縮/固定receipt |
+
+The MS-A2 credential boundary is the host wrapper: `up.sh` unsets an inherited `OP_SERVICE_ACCOUNT_TOKEN` immediately before invoking it, so systemd-creds supplies the read-only host vault token to `op run`. The child receives only resolved application variables, without `OP_SERVICE_ACCOUNT_TOKEN`, `BASH_ENV` or `ENV`. Peertable owns `op.env` references and the start command; Sakura owns the wrapper and credential provisioning. Wrapper failure returns before the deployment child starts; a later explicitly authorized start can proceed after the credential/host owner repairs the cause.
+
+A same-value host-vault migration can invoke the wrapper with `docker compose --env-file /dev/null up -d --no-recreate room` after checking that the resolved app token and configured image equal the running container. This migration leaves the current container/image/start time and volume unchanged and does not run image cleanup. It changes credential consumption, not the deployed product version. Normal image deployments continue through `up.sh` and the full acceptance/cleanup flow above.
 
 ## 運搬の正常・異常経路
 
