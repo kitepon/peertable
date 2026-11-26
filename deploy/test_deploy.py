@@ -1,4 +1,4 @@
-"""Host deployment boundaries; no 1Password calls or production changes."""
+"""Host deployment boundaries; no broker calls or production changes."""
 import json
 import os
 from pathlib import Path
@@ -55,13 +55,13 @@ class DeploymentTests(unittest.TestCase):
     def test_up_uses_resolved_environment_and_stops_if_op_fails(self):
         bin_dir = self.root / ".local" / "bin"
         bin_dir.mkdir(parents=True)
-        fake_op = bin_dir / "dotagents-op-run"
+        fake_op = bin_dir / "auth"
         fake_op.write_text('''#!/bin/sh
 [ "$PWD" = "$EXPECTED_CWD" ] || exit 91
 [ "${OP_SERVICE_ACCOUNT_TOKEN+x}" != x ] || exit 94
-[ "$1" = --env-file ] && [ "$2" = op.env ] && [ "$3" = -- ] || exit 92
+[ "$1" = exec ] || exit 92
 [ "${OP_FAIL:-0}" = 0 ] || exit 17
-shift 3
+shift
 export PEERTABLE_POST_TOKEN=resolved-fixture
 exec "$@"
 ''')

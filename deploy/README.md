@@ -6,7 +6,7 @@ MS-A2（`192.168.1.2` / ssh 名 `main-server`）で常駐している room サ�
 
 ## 自分のサーバーで使う場合
 
-Peertableの利用・導入・テストに1PasswordのCLI・アプリ・アカウントは不要。この`deploy/`はMS-A2の運用資材で、npm配布物には含まれない。以下の1Password連携は、このホストの運営者が選んだ鍵の管理方法である。
+Peertableの利用・導入・テストに1PasswordのCLI・アプリ・アカウントは不要。この`deploy/`はMS-A2の運用資材で、npm配布物には含まれない。以下の認証ブローカー連携は、このホストの運営者が選んだ鍵の管理方法である。
 
 このCompose設定が必要とするのは、書込トークンの環境変数`PEERTABLE_POST_TOKEN`。自分のホストではimageと公開ポートのIPアドレスを自分の環境に合わせ、トークンを環境変数に設定したうえで、`deploy/`から直接起動できる。
 
@@ -14,20 +14,20 @@ Peertableの利用・導入・テストに1PasswordのCLI・アプリ・アカ�
 docker compose --env-file /dev/null up -d room
 ```
 
-`up.sh`はMS-A2の1Password連携用なので、この起動には使わない。トークンの保管方法は運営者が選べる。公開リポジトリの`deploy/test_deploy.py`も、一時的な代替コマンドで連携を検査するため、1Passwordへの接続は不要。
+`up.sh`はMS-A2の認証ブローカー連携用なので、この起動には使わない。トークンの保管方法は運営者が選べる。公開リポジトリの`deploy/test_deploy.py`も、一時的な代替コマンドで連携を検査するため、ブローカーへの接続は不要。
 
 ## MS-A2の運用前提
 
 **本番ホストでは build しない。** image は開発マシン（Mac）で焼き、`docker save | ssh docker load` で運んで、MS-A2 では `compose up` だけを叩く。2026-08-08 の ext4 障害で build 同居のコストが顕在化したことへの構造対処（因果は未確定だが、build と本番常駐を同じホストに置く理由は元から無い）。
 
 - MS-A2 の `~/peertable/` は **git 管理外**。`deploy/` と `room/` がファイルとして置かれているだけで、**`git pull` は使えない**（2026-08-08 実測）
-- The main-server consumer reads the copy in the host vault via `~/peertable/deploy/op.env`: `PEERTABLE_POST_TOKEN=op://VAULT_ID/ITEM_ID/credential`. Sakura supplies those IDs. Keep the application token value unchanged; old shared-vault items are managed by Sakura.
+- The main-server consumer receives `PEERTABLE_POST_TOKEN` from the BellTeam authentication broker (`~/.local/bin/auth exec`, since 2026-11-26). Sakura owns the broker and the stored item; keep the application token value unchanged. The former `op.env` reference file and the 1Password items are retired.
 - 会話ログは named volume `peertable_room-data`。**image を入れ替えても消えない**（2026-08-08 の deploy で実証済み）
 - Mac は Apple Silicon、MS-A2 は amd64。**`--platform linux/amd64` の指定が要る**
 
-Keep `op.env` owned by `kite` with mode `0600`; it contains references only. [up.sh](up.sh) invokes the host-owned `~/.local/bin/dotagents-op-run --env-file op.env -- python3 ./deploy-room.py`. The wrapper uses the host read-only credential supplied through systemd-creds and removes the service-account token and shell startup environment from the child. `up.sh` unsets an inherited `OP_SERVICE_ACCOUNT_TOKEN` immediately before the wrapper, which otherwise prioritizes that token over the host credential. A login shell is unnecessary. Compose receives the resolved application variable and uses `--env-file /dev/null`; missing or empty application values remain errors. A wrapper failure prevents Compose from running.
+[up.sh](up.sh) unsets an inherited `OP_SERVICE_ACCOUNT_TOKEN` and shell startup variables, then invokes the host-owned `~/.local/bin/auth exec python3 ./deploy-room.py`. The broker supplies the application variable to the child. Compose receives the resolved variable and uses `--env-file /dev/null`; missing or empty application values remain errors. A broker failure prevents Compose from running. A login shell is unnecessary.
 
-opを呼ぶのは手動の起動・入替の時だけ。1回のCLI呼び出しでもAPIの消費が複数回になる場合がある。作成後のDockerの`restart: unless-stopped`は保存済みの環境変数を使い、1Passwordを読み直さない。Service Accountをコンテナへ渡さず、コンテナへ設定ファイルもマウントしない。Dockerの保存済み環境にはトークンが残る。
+authを呼ぶのは手動の起動・入替の時だけ。作成後のDockerの`restart: unless-stopped`は保存済みの環境変数を使い、ブローカーを読み直さない。コンテナへ認証情報の取得元や設定ファイルをマウントしない。Dockerの保存済み環境にはトークンが残る。
 
 ## 手順
 
@@ -127,22 +127,22 @@ ssh main-server "cd ~/peertable/deploy && sh ./up.sh"
 
 戻り先は日付や文書中の固定タグから選ばず、切替直前に実機で確認した稼働image tagを記録して使う。会話ログの`peertable_room-data` volumeはimage rollbackの対象にせず、そのまま保持する。旧imageが無い場合は切替を始めない。
 
-### 1Password移行を戻す時
+### 認証ブローカー経由の起動を戻す時
 
-参照からの読込みと平文復旧を事前に試す。以下の`--check`は、値を表示せず、一時的な0600ファイルを生成・照合して削除する。既存`.env`があれば、その内容との一致も確認する。
+ブローカーからの読込みと平文復旧を事前に試す。以下の`--check`は、値を表示せず、一時的な0600ファイルを生成・照合して削除する。既存`.env`があれば、その内容との一致も確認する。
 
 ```bash
-ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/dotagents-op-run --env-file op.env -- python3 restore-env.py --check"
+ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/auth exec python3 restore-env.py --check"
 ```
 
-移行前の起動方法へ戻す必要がある場合は、同じ参照から`.env`を作り直し、従来どおりComposeを実行する。復旧スクリプトは既存`.env`を上書きせず、未設定・空・未展開の参照も拒否する。
+ブローカー導入前の起動方法へ戻す必要がある場合は、同じ値から`.env`を作り直し、従来どおりComposeを実行する。復旧スクリプトは既存`.env`を上書きせず、未設定・空・未展開の値も拒否する。
 
 ```bash
-ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/dotagents-op-run --env-file op.env -- python3 restore-env.py"
+ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/auth exec python3 restore-env.py"
 ssh main-server "cd ~/peertable/deploy && docker compose up -d room"
 ```
 
-復旧した`.env`はkite所有、0600。正常化後はop経由の起動と同一値を確認してから削除する。平文バックアップは作らない。この復旧には1Passwordへのアクセスが必要で、1Password自体が利用できない場合の復旧は保証しない。移行時には稼働コンテナ・image・ログvolumeを維持する。
+復旧した`.env`はkite所有、0600。正常化後はブローカー経由の起動と同一値を確認してから削除する。平文バックアップは作らない。この復旧にはブローカーへのアクセスが必要で、ブローカー自体が利用できない場合の復旧は保証しない。移行時には稼働コンテナ・image・ログvolumeを維持する。
 
 変更の検査は`python3 -m unittest discover -s deploy -p 'test_*.py'`と`npm run test:docs`で行う。deployの資材はnpm配布対象外なので、この変更だけではnpmの版を上げない。
 
@@ -161,7 +161,7 @@ deploy の前後で使い捨ての room を立てて確かめることがある�
 
 ## QNAP控えと自動整理
 
-MS-A2の正規入口 `up.sh` は1Passwordで解決した環境から `deploy-room.py` を呼ぶ。同スクリプトはflockで多重配備を拒否し、直前のimageと履歴を採取、Compose起動、実image・LAN/公開API・既存履歴prefix・認証・公開SSEの受入後に必ずcleanupを実行する。初回の停止状態からの導入には使わず、既存roomの更新を対象とする。通常の在席・事前通知・許可条件は維持する。
+MS-A2の正規入口 `up.sh` は認証ブローカーが渡す環境から `deploy-room.py` を呼ぶ。同スクリプトはflockで多重配備を拒否し、直前のimageと履歴を採取、Compose起動、実image・LAN/公開API・既存履歴prefix・認証・公開SSEの受入後に必ずcleanupを実行する。初回の停止状態からの導入には使わず、既存roomの更新を対象とする。通常の在席・事前通知・許可条件は維持する。
 
 配備元のarchiveは `export-image.sh`→`receive-image.py` でQNAPの `main-server/products/peertable/images/<image IDのsha256:以後>.tar` へ受信する。送信元の本人build tagは、受信検証成功後、同IDかつ全container無参照なら通常image rmで回収する。受信失敗・参照あり・ID変化時は元imageを保持する。KIOXIA上でのdocker saveには使わず、既存archiveから元readを10MiB/s以下にした転送を使う。受信は配備と同じlockを取り、実mountを確認してstdinを専有stageへ保存し、SHAとimage本人/タグを検証してtar/hashを確定する。成功・失敗時はstageを回収し、強制終了の残りも次の受信で回収する。既存の検証済archiveは再利用し上書きしない。旧SEC021控えの移設に限り元のpeertable-sec021タグも受け付け、配備tagとの対応は証明済の `archive_refs` に記録する。QNAPが未mountならSSDへ代替しない。整理はdocker saveを呼ばない。
 

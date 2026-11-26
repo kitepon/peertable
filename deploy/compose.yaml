@@ -1,6 +1,6 @@
 # MS-A2 用の room サーバー常駐設定。
 # 書込トークンは PEERTABLE_POST_TOKEN 環境変数で渡す。
-# MS-A2 では任意の1Password連携として op.env と up.sh を使う。
+# MS-A2 では任意の認証ブローカー連携として up.sh を使う。
 #
 # image は開発マシンで焼いて `docker save | ssh docker load` で運ぶ（deploy/README.md）。
 # 本番ホストでは build しない——`build:` を書くと `compose up` が本番で焼き始めるので、置かない。
