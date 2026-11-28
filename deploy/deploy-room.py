@@ -55,6 +55,19 @@ def histories(base):
             for name in index['rooms'] + index['archived']}
 
 
+def auth_status(path):
+    """POST {} with the token the auth module holds ("http peertable"); the key never enters this process.
+    Returns the HTTP status: auth exits 22 and prints it on stderr for >= 400."""
+    result = subprocess.run([str(Path.home() / '.local/bin/auth'), 'http', 'peertable', 'POST', path,
+        '-H', 'Content-Type: application/json', '--data', '{}'], capture_output=True, text=True, timeout=20)
+    if result.returncode == 0:
+        return 200
+    found = re.findall(r'\b[45]\d\d\b', result.stderr)
+    if result.returncode != 22 or not found:
+        raise ValueError('auth http failed')
+    return int(found[-1])  # shortcut: status format on stderr not documented, re-check if auth changes it
+
+
 def accept(before, expected):
     live = inspect('container', 'peertable-room')
     if not live['State']['Running'] or live['Image'] != expected:
@@ -69,15 +82,16 @@ def accept(before, expected):
     from urllib.parse import quote
     if after:
         endpoint = '/api/' + quote(next(iter(after)), safe='')
-        for token, status in [(os.environ['PEERTABLE_POST_TOKEN'], 400), ('invalid-retention-probe', 403)]:
-            request = urllib.request.Request('http://192.168.1.2:18860' + endpoint + '/messages',
-                data=b'{}', headers={'Content-Type': 'application/json', 'X-Peertable-Token': token})
-            try:
-                urllib.request.urlopen(request, timeout=10)
-                raise ValueError('authentication probe unexpectedly accepted')
-            except urllib.error.HTTPError as error:
-                if error.code != status:
-                    raise ValueError('authentication probe failed')
+        if auth_status(endpoint[len('/api'):] + '/messages') != 400:
+            raise ValueError('authentication probe failed')
+        request = urllib.request.Request('http://192.168.1.2:18860' + endpoint + '/messages',
+            data=b'{}', headers={'Content-Type': 'application/json', 'X-Peertable-Token': 'invalid-retention-probe'})
+        try:
+            urllib.request.urlopen(request, timeout=10)
+            raise ValueError('authentication probe unexpectedly accepted')
+        except urllib.error.HTTPError as error:
+            if error.code != 403:
+                raise ValueError('authentication probe failed')
         with urllib.request.urlopen('https://peertable.kitepon.dev' + endpoint + '/events', timeout=35) as events:
             deadline = time.monotonic() + 35
             while time.monotonic() < deadline:

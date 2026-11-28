@@ -121,4 +121,23 @@ class Retention(unittest.TestCase):
             self.assertIn('pending', json.loads(d.STATE.read_text()))
 
 
+class AuthStatusTests(unittest.TestCase):
+    def status(self, code, stderr=''):
+        result = type('R', (), {'returncode': code, 'stderr': stderr})
+        with patch.object(d.subprocess, 'run', return_value=result) as run:
+            try:
+                return d.auth_status('/room/messages'), run.call_args.args[0]
+            except ValueError as error:
+                return str(error), run.call_args.args[0]
+
+    def test_status_comes_from_exit_22_stderr_and_no_key_is_passed(self):
+        value, argv = self.status(22, 'HTTP error 400 Bad Request')
+        self.assertEqual(value, 400)
+        self.assertEqual(argv[1:6], ['http', 'peertable', 'POST', '/room/messages', '-H'])
+        self.assertFalse(any('Token' in part for part in argv))
+        self.assertEqual(self.status(0)[0], 200)
+        self.assertEqual(self.status(22, 'no code')[0], 'auth http failed')
+        self.assertEqual(self.status(1, 'denied 403')[0], 'auth http failed')
+
+
 if __name__ == '__main__': unittest.main()
