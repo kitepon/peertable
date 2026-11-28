@@ -41,8 +41,12 @@ def image_ref(container):
     return {'id': container['Image'], 'ref': ref}
 
 
+# Cloudflare answers 403 to the default Python-urllib agent on the public host (seen 2026-11-28).
+HEADERS = {'User-Agent': 'peertable-deploy/1'}
+
+
 def read_api(base, path):
-    with urllib.request.urlopen(base + path, timeout=35) as response:
+    with urllib.request.urlopen(urllib.request.Request(base + path, headers=HEADERS), timeout=35) as response:
         return json.load(response)
 
 
@@ -56,7 +60,7 @@ def histories(base):
 
 
 def auth_status(path):
-    """POST {} with the token the auth module holds ("http peertable"); the key never enters this process.
+    """POST {} with the token the auth module holds ("http peertable"; path = full path under its origin, so /api/<room>/messages); the key never enters this process.
     Returns the HTTP status: auth exits 22 and prints it on stderr for >= 400."""
     result = subprocess.run([str(Path.home() / '.local/bin/auth'), 'http', 'peertable', 'POST', path,
         '-H', 'Content-Type: application/json', '--data', '{}'], capture_output=True, text=True, timeout=20)
@@ -82,7 +86,7 @@ def accept(before, expected):
     from urllib.parse import quote
     if after:
         endpoint = '/api/' + quote(next(iter(after)), safe='')
-        if auth_status(endpoint[len('/api'):] + '/messages') != 400:
+        if auth_status(endpoint + '/messages') != 400:
             raise ValueError('authentication probe failed')
         request = urllib.request.Request('http://192.168.1.2:18860' + endpoint + '/messages',
             data=b'{}', headers={'Content-Type': 'application/json', 'X-Peertable-Token': 'invalid-retention-probe'})
@@ -92,7 +96,7 @@ def accept(before, expected):
         except urllib.error.HTTPError as error:
             if error.code != 403:
                 raise ValueError('authentication probe failed')
-        with urllib.request.urlopen('https://peertable.kitepon.dev' + endpoint + '/events', timeout=35) as events:
+        with urllib.request.urlopen(urllib.request.Request('https://peertable.kitepon.dev' + endpoint + '/events', headers=HEADERS), timeout=35) as events:
             deadline = time.monotonic() + 35
             while time.monotonic() < deadline:
                 line = events.readline()
@@ -303,5 +307,6 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except Exception as error:
-        print('room deployment/cleanup stopped: ' + type(error).__name__, file=sys.stderr)
+        # ValueError texts are fixed strings written here; other exception types may carry URLs, so only their type is shown.
+        print('room deployment/cleanup stopped: ' + type(error).__name__ + (': ' + str(error) if isinstance(error, ValueError) else ''), file=sys.stderr)
         sys.exit(1)

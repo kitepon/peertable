@@ -1,5 +1,6 @@
 """Retention boundaries with fake Docker; never operates on a daemon."""
 import importlib.util
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -138,6 +139,14 @@ class AuthStatusTests(unittest.TestCase):
         self.assertEqual(self.status(0)[0], 200)
         self.assertEqual(self.status(22, 'no code')[0], 'auth http failed')
         self.assertEqual(self.status(1, 'denied 403')[0], 'auth http failed')
+
+
+class PublicAgentTests(unittest.TestCase):
+    def test_api_reads_do_not_use_the_default_python_agent(self):
+        with patch.object(d.urllib.request, 'urlopen') as urlopen:
+            urlopen.return_value.__enter__.return_value = io.StringIO('{}')
+            d.read_api('https://example.test', '/api/rooms')
+        self.assertEqual(urlopen.call_args.args[0].get_header('User-agent'), 'peertable-deploy/1')
 
 
 if __name__ == '__main__': unittest.main()
