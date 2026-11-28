@@ -8,7 +8,7 @@ name: peertable
 
 services:
   room:
-    image: peertable-room:20261025-d74be72-ca
+    image: peertable-room:20261128-2e69bb8
     container_name: peertable-room
     restart: unless-stopped
     environment:

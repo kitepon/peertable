@@ -21,14 +21,14 @@ docker compose --env-file /dev/null up -d room
 **本番ホストでは build しない。** image は開発マシン（Mac）で焼き、`docker save | ssh docker load` で運んで、MS-A2 では `compose up` だけを叩く。2026-08-08 の ext4 障害で build 同居のコストが顕在化したことへの構造対処（因果は未確定だが、build と本番常駐を同じホストに置く理由は元から無い）。
 
 - MS-A2 の `~/peertable/` は **git 管理外**。`deploy/` と `room/` がファイルとして置かれているだけで、**`git pull` は使えない**（2026-08-08 実測）
-- The main-server consumer receives `PEERTABLE_POST_TOKEN` from the BellTeam authentication broker (`~/.local/bin/auth exec`, since 2026-11-26). Sakura owns the broker and the stored item; keep the application token value unchanged. The former `op.env` reference file and the 1Password items are retired.
+- The main-server room holds no key: Compose passes only `PEERTABLE_POST_TOKEN_SHA256` (the SHA-256 hex of the write token, sent by Sakura, who owns the broker item) and the server compares the hash of each incoming token. The former `op.env` reference file and the 1Password items are retired.
 - The acceptance probe in `deploy-room.py` (a `{}` POST that must return 400 with the real token) no longer reads the token: it runs `~/.local/bin/auth http peertable POST /<room>/messages` (base `http://192.168.1.2:18860/api`, header `X-Peertable-Token`, granted to this unit; exit 22 and the status on stderr for >= 400). The wrong-token probe (403) uses a literal non-secret string. `auth http` takes the full path under its origin (`/api/<room>/messages`; a path outside the base answers "The path leaves the key's API.", exit 2). Public-host requests carry `User-Agent: peertable-deploy/1` because Cloudflare answers 403 to the default Python-urllib agent. Verified on main-server 2026-11-28 16:05 JST: one normal deployment through `up.sh` accepted (container, image and start time unchanged, nothing deleted).
 - 会話ログは named volume `peertable_room-data`。**image を入れ替えても消えない**（2026-08-08 の deploy で実証済み）
 - Mac は Apple Silicon、MS-A2 は amd64。**`--platform linux/amd64` の指定が要る**
 
-[up.sh](up.sh) unsets an inherited `OP_SERVICE_ACCOUNT_TOKEN` and shell startup variables, then invokes the host-owned `~/.local/bin/auth exec python3 ./deploy-room.py`. The broker supplies the application variable to the child. Compose receives the resolved variable and uses `--env-file /dev/null`; missing or empty application values remain errors. A broker failure prevents Compose from running. A login shell is unnecessary.
+[up.sh](up.sh) unsets an inherited `OP_SERVICE_ACCOUNT_TOKEN` and shell startup variables, then runs `python3 ./deploy-room.py` with no key. Compose uses `--env-file /dev/null`. The acceptance probe gets the status through `auth http peertable`, granted to that unit, so a broker failure fails the probe (and the deployment is not accepted).
 
-authを呼ぶのは手動の起動・入替の時だけ。作成後のDockerの`restart: unless-stopped`は保存済みの環境変数を使い、ブローカーを読み直さない。コンテナへ認証情報の取得元や設定ファイルをマウントしない。Dockerの保存済み環境にはトークンが残る。
+作成後のDockerの`restart: unless-stopped`は保存済みの環境変数だけを使う。コンテナへ認証情報の取得元や設定ファイルをマウントしない。Dockerの保存済み環境にはトークンのSHA-256だけが残り、トークンは残らない。
 
 ## 手順
 
@@ -128,22 +128,9 @@ ssh main-server "cd ~/peertable/deploy && sh ./up.sh"
 
 戻り先は日付や文書中の固定タグから選ばず、切替直前に実機で確認した稼働image tagを記録して使う。会話ログの`peertable_room-data` volumeはimage rollbackの対象にせず、そのまま保持する。旧imageが無い場合は切替を始めない。
 
-### 認証ブローカー経由の起動を戻す時
+### 戻し方の注意
 
-ブローカーからの読込みと平文復旧を事前に試す。以下の`--check`は、値を表示せず、一時的な0600ファイルを生成・照合して削除する。既存`.env`があれば、その内容との一致も確認する。
-
-```bash
-ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/auth exec python3 restore-env.py --check"
-```
-
-ブローカー導入前の起動方法へ戻す必要がある場合は、同じ値から`.env`を作り直し、従来どおりComposeを実行する。復旧スクリプトは既存`.env`を上書きせず、未設定・空・未展開の値も拒否する。
-
-```bash
-ssh main-server "cd ~/peertable/deploy && env -u OP_SERVICE_ACCOUNT_TOKEN -u BASH_ENV -u ENV ~/.local/bin/auth exec python3 restore-env.py"
-ssh main-server "cd ~/peertable/deploy && docker compose up -d room"
-```
-
-復旧した`.env`はkite所有、0600。正常化後はブローカー経由の起動と同一値を確認してから削除する。平文バックアップは作らない。この復旧にはブローカーへのアクセスが必要で、ブローカー自体が利用できない場合の復旧は保証しない。移行時には稼働コンテナ・image・ログvolumeを維持する。
+戻り先の旧image（`20261025-d74be72-ca`）は鍵そのものを環境変数で要る古い作りで、鍵をコンテナへ渡す戻しはしない。不調時はSHA-256対応の現行imageのまま原因を直して入れ替える。`up.sh`が作る`.env`や`restore-env.py`は廃止済み。
 
 変更の検査は`python3 -m unittest discover -s deploy -p 'test_*.py'`と`npm run test:docs`で行う。deployの資材はnpm配布対象外なので、この変更だけではnpmの版を上げない。
 
