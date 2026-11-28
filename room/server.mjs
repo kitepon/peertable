@@ -6,9 +6,10 @@ import { mkdirSync, readFileSync, appendFileSync, existsSync, rmSync, readdirSyn
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { isParentMember } from './parent-kind.mjs'
 
-const SERVER_USAGE = 'usage: peertable-room\n設定は環境変数: PEERTABLE_PORT（既定8790）/ PEERTABLE_DATA（既定./peertable-data）/ PEERTABLE_POST_TOKEN（設定時のみ書込に要求）\n'
+const SERVER_USAGE = 'usage: peertable-room\n設定は環境変数: PEERTABLE_PORT（既定8790）/ PEERTABLE_DATA（既定./peertable-data）/ PEERTABLE_POST_TOKEN（設定時のみ書込に要求）/ PEERTABLE_POST_TOKEN_SHA256（tokenのSHA-256。鍵を置かず照合する時。TOKENとは併用不可）\n'
 const serverArg = process.argv[2]
 if (serverArg === '-h' || serverArg === '--help') {
   process.stdout.write(SERVER_USAGE)
@@ -27,6 +28,15 @@ if (serverArg !== undefined) {
 const PORT = Number(process.env.PEERTABLE_PORT ?? 8790)
 const DATA = process.env.PEERTABLE_DATA ?? './peertable-data'
 const TOKEN = process.env.PEERTABLE_POST_TOKEN ?? null // 設定時のみ書込に要求（公開設置用）
+// 鍵を置かずに照合したい設置用: token の SHA-256 (hex)。検証子なので漏れても書込はできない。空は未設定扱い
+const TOKEN_SHA256 = process.env.PEERTABLE_POST_TOKEN_SHA256 || null
+if (TOKEN_SHA256 !== null && (TOKEN !== null || !/^[0-9a-f]{64}$/.test(TOKEN_SHA256))) {
+  process.stderr.write('PEERTABLE_POST_TOKEN_SHA256 must be 64 lowercase hex chars and cannot be combined with PEERTABLE_POST_TOKEN\n')
+  process.exit(1)
+}
+const tokenOk = candidate => TOKEN_SHA256 === null
+  ? candidate === TOKEN
+  : typeof candidate === 'string' && timingSafeEqual(createHash('sha256').update(candidate).digest(), Buffer.from(TOKEN_SHA256, 'hex'))
 const HEARTBEAT_MS = 25000 // SSE 心拍。中間の proxy が落とす前・client の見張りが切る前の間隔
 
 mkdirSync(DATA, { recursive: true })
@@ -473,7 +483,7 @@ http.createServer(async (req, res) => {
 
     // 書込系。TOKEN 設定時は一致を要求する（外部公開設置のための最小ゲート）
     const body = await readBody(req)
-    if (TOKEN !== null && (req.headers['x-peertable-token'] ?? url.searchParams.get('token')) !== TOKEN) {
+    if ((TOKEN !== null || TOKEN_SHA256 !== null) && !tokenOk(req.headers['x-peertable-token'] ?? url.searchParams.get('token'))) {
       // bridge 由来と分類できる 403 は観測として残し、実効表示 bridge_auth_failed の根拠にする（決定103）。
       // 403 を返す server だけが「bridge が認証で書けていない」を確実に知る——状態点が黙って消える形にしない
       const deniedKind = classifyDeniedWrite(rest, body)
