@@ -8,16 +8,13 @@ import { projectPath, readSetup, runScript, fail } from './project-scaffold.mjs'
 import { packageRoot } from './install-skill.mjs'
 import { endSeatLaunch } from './seat-launch-phase.mjs'
 
-export async function leaveSeat(project, name, { aiterm, api, credentialCommand = runScript, removeCursorRoomMcp } = {}) {
+export async function leaveSeat(project, name, { aiterm, api, removeCursorRoomMcp } = {}) {
   if (!name || !/^[A-Za-z0-9._:-]+$/.test(name)) fail('SEAT_LEAVE_ARGS_INVALID', 'member名に使えない文字があります')
   project = projectPath(project)
   const state = readSetup(project)
   const env = { ...process.env }
   delete env.PEERTABLE_POST_TOKEN
-  const credential = args => credentialCommand('seat-credential.mjs', args, { env }).trim()
-  let file = credential(['path', project, state.room, name])
-  if (!existsSync(file)) file = credential(['prepare', project, state.room, name])
-  api ??= new RoomApi(state, { credential: file })
+  api ??= new RoomApi(state)
   const ownAiterm = !aiterm
   aiterm ??= new AitermClient({ env })
   try {
@@ -42,7 +39,6 @@ export async function leaveSeat(project, name, { aiterm, api, credentialCommand 
       await (removeCursorRoomMcp ?? ((target, options) => runScript('ensure-cursor-room-mcp.mjs', ['remove', target, packageRoot], options)))(project, { env })
     }
     endSeatLaunch(project, name)
-    credential(['remove', project, file])
     return { schema: 'peertable.seat-leave.v1', status: 'left', member: name, session_id: session?.session_id ?? null }
   } finally {
     if (ownAiterm) await aiterm.close()

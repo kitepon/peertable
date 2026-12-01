@@ -71,7 +71,7 @@ export class ParentSpool {
     })
   }
   update(fields) { return this.transact(state => { Object.assign(state, fields); return state }) }
-  async assertCurrentEndpoint(api = new RoomApi(this.read(), { credential: this.read().credential })) {
+  async assertCurrentEndpoint(api = new RoomApi(this.read())) {
     const state = this.read()
     const member = (await api.members()).find(member => member.name === state.name)
     if (member?.delivery?.kind === 'parent_receiver' && member.delivery.endpoint_id === this.id) return
@@ -89,7 +89,7 @@ export class ParentSpool {
     const saved = this.read()
     const state = saved.runtime === 'armed' && (saved.receipt_error || saved.migration?.status === 'evidence_missing' || saved.records.some(record => ['unknown', 'failed'].includes(record.state))) ? 'failed' : saved.runtime
     try {
-      await new RoomApi(saved, { credential: saved.credential }).request('bridges', { method: 'POST', body: { kind: 'parent_receiver', recipient: saved.name, endpoint_id: this.id, pid: process.pid, state, detail: JSON.stringify({ endpoint_id: this.id, state: saved.state, error_code: saved.error_code ?? saved.receipt_error?.code ?? null }) } })
+      await new RoomApi(saved).request('bridges', { method: 'POST', body: { kind: 'parent_receiver', recipient: saved.name, endpoint_id: this.id, pid: process.pid, state, detail: JSON.stringify({ endpoint_id: this.id, state: saved.state, error_code: saved.error_code ?? saved.receipt_error?.code ?? null }) } })
       this.update({ health_error: null })
     } catch (error) { this.update({ health_error: { code: error.code, detail: error.message } }); process.stderr.write(`${error.code}: ${error.message}\n`) }
   }
@@ -205,7 +205,7 @@ export class ParentSpool {
       }
     }
   }
-  async flushReceiptsAfterOutput(api = new RoomApi(this.read(), { credential: this.read().credential })) {
+  async flushReceiptsAfterOutput(api = new RoomApi(this.read())) {
     // 本文の出力成否とHTTP receiptの失敗は別。失敗分はpendingのままsourceが再送する。
     try { await this.flushReceipts(api) }
     catch (error) { process.stderr.write(`${error.code ?? 'PARENT_RECEIPT_FAILED'}: ${error.message}\n`) }

@@ -90,8 +90,8 @@ test('room未読は返した位置までだけ進み残りを次回へ保つ', (
   assert.match(first.text, /read_unreadを再実行/u)
 })
 
-test('親post入口は明示envだけでなく共通token解決を使う', () => {
+test('親post入口は書込を共通のwriteUrl経由にし、鍵を持たない', () => {
   const source = readFileSync(new URL('./post-message.mjs', import.meta.url), 'utf8')
-  assert.ok(source.includes("import { resolvePostToken } from './seat-usage.mjs'"))
-  assert.ok(source.includes('resolvePostToken(process.env)'))
+  assert.ok(source.includes("import { writeUrl } from './seat-usage.mjs'"))
+  assert.ok(!source.includes('X-Peertable-Token') && !source.includes('x-peertable-token'))
 })

@@ -5,7 +5,7 @@
 // python stdout の cp932 は日本語本文を壊す）。
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { resolvePostToken } from './seat-usage.mjs'
+import { writeUrl } from './seat-usage.mjs'
 
 const args = process.argv.slice(2)
 const buildOnly = args[0] === '--build-only'
@@ -13,7 +13,7 @@ if (buildOnly) args.shift()
 const [from, to, ...rest] = args
 const body = rest.join('\n')
 if (!from || !to || body.length === 0) {
-  process.stderr.write('usage: post-message.mjs [--build-only] <from> <to> <body>\n送信には PEERTABLE_URL+PEERTABLE_ROOM または cwd の .team/setup-state.json と、PEERTABLE_POST_TOKEN が要る\n')
+  process.stderr.write('usage: post-message.mjs [--build-only] <from> <to> <body>\n送信には PEERTABLE_URL+PEERTABLE_ROOM または cwd の .team/setup-state.json が要る。書込は host の auth serve peertable（PEERTABLE_WRITE_URL、既定 http://127.0.0.1:18861）経由\n')
   process.exit(2)
 }
 const payload = JSON.stringify({ from, to, body })
@@ -36,13 +36,11 @@ if (!url || !room) {
   process.stderr.write('POST_MESSAGE_TARGET_UNRESOLVED: PEERTABLE_URL/PEERTABLE_ROOM も cwd の .team/setup-state.json も無く、送信先を決められない\n')
   process.exit(1)
 }
-const token = resolvePostToken(process.env) || null
 
 const headers = { 'content-type': 'application/json' }
-if (token !== null) headers['x-peertable-token'] = token
 let res, text
 try {
-  res = await fetch(`${url.replace(/\/$/, '')}/api/${room}/messages`, { method: 'POST', headers, body: payload })
+  res = await fetch(writeUrl(`${url.replace(/\/$/, '')}/api/${room}/messages`), { method: 'POST', headers, body: payload })
   text = await res.text()
 } catch (error) {
   process.stderr.write(`POST_MESSAGE_SEND_FAILED: ${error.message}\n`)

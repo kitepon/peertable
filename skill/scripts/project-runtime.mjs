@@ -80,8 +80,7 @@ export async function resumeProject(options, dependencies = {}) {
   try {
     const sessions = await aiterm.sessions(['PEERTABLE_MEMBER', 'PEERTABLE_ROOM'])
     const script = dependencies.runScript ?? runScript
-    const credential = script('seat-credential.mjs', ['prepare', project, state.room, 'runtime'])
-    const api = dependencies.api ?? new RoomApi(state, { credential })
+    const api = dependencies.api ?? new RoomApi(state)
     const members = await api.members()
     const relaunch = await seatsToResume(aiterm, members, sessions, state.room)
     const connection = await (dependencies.connectCommand ?? connectCommand)(options.harness ? ['--target', options.harness] : [])
@@ -101,7 +100,7 @@ export async function resumeProject(options, dependencies = {}) {
       await launchSeat({ project, name: member.name, roles: member.roles.join(','), harness: member.harness ?? member.vendor,
         model: member.model, effort: member.effort, mission: member.mission })
     }
-    const runtime = await (dependencies.ensureProjectRuntime ?? ensureProjectRuntime)(project, { aiterm, env: { ...process.env, PEERTABLE_CREDENTIAL_FILE: credential } })
+    const runtime = await (dependencies.ensureProjectRuntime ?? ensureProjectRuntime)(project, { aiterm, env: process.env })
     const verified = await verifyProjectRuntime(api, { probe: options.probe !== false })
     return { schema: 'peertable.resume-result.v1', status: runtime.status, project, room: state.room, relaunched: relaunch.map(member => member.name), runtime, connection, verified }
   } finally { if (!dependencies.aiterm) await aiterm.close() }

@@ -37,15 +37,6 @@ export async function ensureBridge(projectArg, kind, { root = packageRoot, env =
     if (existsSync(recordPath)) unlinkSync(recordPath)
     writeFileSync(log, '')
     const launchEnv = { ...env }
-    if (launchEnv.PEERTABLE_POST_TOKEN && !launchEnv.PEERTABLE_CREDENTIAL_FILE) {
-      const credentials = join(team, 'credentials')
-      mkdirSync(credentials, { recursive: true, mode: 0o700 })
-      launchEnv.PEERTABLE_CREDENTIAL_FILE = join(credentials, 'bridge.token')
-      writeFileSync(launchEnv.PEERTABLE_CREDENTIAL_FILE, `${launchEnv.PEERTABLE_POST_TOKEN}\n`, { mode: 0o600 })
-    }
-    if (!launchEnv.PEERTABLE_CREDENTIAL_FILE) {
-      launchEnv.PEERTABLE_CREDENTIAL_FILE = runScript('seat-credential.mjs', ['prepare', project, state.room, 'runtime'], { env: launchEnv })
-    }
     const effectiveArgs = args.length ? args : previous?.args ?? []
     await aiterm.call('pty_open', { name: session })
     await aiterm.structured('pty_send', { session_id: session, text: runtimeLaunchCommand({

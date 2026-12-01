@@ -49,20 +49,13 @@ if (sub !== undefined) {
 const URL_BASE = process.env.PEERTABLE_URL
 const ROOM = process.env.PEERTABLE_ROOM
 const ME = process.env.PEERTABLE_MEMBER
-const CREDENTIAL_FILE = process.env.PEERTABLE_CREDENTIAL_FILE ?? null
-const TOKEN = (() => {
-  if (!CREDENTIAL_FILE) throw new Error('PEERTABLE_CREDENTIAL_MISSING: credential file pathが無い')
-  let value
-  try { value = readFileSync(CREDENTIAL_FILE, 'utf8').trim() } catch {
-    throw new Error('PEERTABLE_CREDENTIAL_UNREADABLE: credential fileを読めない')
-  }
-  if (!value) throw new Error('PEERTABLE_CREDENTIAL_INVALID: credential fileが空')
-  return value
-})()
 if (!URL_BASE || !ROOM || !ME) throw new Error('PEERTABLE_URL / PEERTABLE_ROOM / PEERTABLE_MEMBER を設定すること')
 
 const api = p => `${URL_BASE}/api/${ROOM}/${p}`
-const headers = { 'Content-Type': 'application/json', ...(TOKEN ? { 'X-Peertable-Token': TOKEN } : {}) }
+const headers = { 'Content-Type': 'application/json' }
+// 書込は host の auth serve peertable（鍵はそこが足す）へ。読みは直接 room（PEERTABLE_URL）。
+const WRITE_BASE = (process.env.PEERTABLE_WRITE_URL || URL_BASE).replace(/\/$/, '') // 未設定なら room 直接（鍵なし standalone）
+const writeApi = p => `${WRITE_BASE}/api/${ROOM}/${p}`
 // room 全体宛と自分が明示された発言を新着として処理する。
 const relevant = m => Array.isArray(m.to_names)
   ? m.to_names.includes(ME)
@@ -172,7 +165,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
       // 「読んだ後にターンが生きて投稿まで到達した」の証明であり、wakeup-bridgeはこの値以下を再配達しない。
       // cursorは流用しない——cursorは参加時に末尾seqへ代入される未読起点であり、再接続直後に
       // 「読んでいないものを読了申告」して配達待ちの未読を捨てる（反証3・2026-08-25）。
-      const r = await fetch(api('messages'), { method: 'POST', headers, body: JSON.stringify({ from: ME, to: args.to, body: args.message, ...(ackSeq > 0 ? { read_seq: ackSeq } : {}) }) })
+      const r = await fetch(writeApi('messages'), { method: 'POST', headers, body: JSON.stringify({ from: ME, to: args.to, body: args.message, ...(ackSeq > 0 ? { read_seq: ackSeq } : {}) }) })
       const msg = await r.json()
       if (!r.ok) return { isError: true, ...text(`送信失敗: ${JSON.stringify(msg)}`) }
       // cursor は触らない。自分の発言は relevant で除外されるので進める必要が無く、
@@ -254,7 +247,7 @@ const IDENTITY = Object.fromEntries(Object.entries({
   })
   if (checked.error) throw new Error(`${checked.error}: ${checked.message}`)
 }
-await fetch(api('members'), { method: 'POST', headers, body: JSON.stringify({ name: ME, ...IDENTITY }) })
+await fetch(writeApi('members'), { method: 'POST', headers, body: JSON.stringify({ name: ME, ...IDENTITY }) })
 
 // SSE 購読 → 自分に関係する新着だけ一行通知へ変換。切断は外部障害なので再接続する。
 const actionHint = 'read_unread で本文を読み、本文に具体的な依頼・行動要求があればそれをこのturnで実行し、完了または具体的なblockerをroomへ報告してから入力待ちに戻ること。情報通知だけなら追加の外部行動を起こさず読了で戻ること。'
@@ -388,7 +381,6 @@ async function runDiagnostics(asJson) {
       'scripts/peertable-parent-claude-hook.mjs',
       'scripts/peertable-parent-cursor-hook.mjs',
       'scripts/peertable-parent-receive.mjs',
-      'scripts/seat-credential.mjs',
       'scripts/ensure-room-mcp.mjs',
       // 既存卓の現行tree同期とteardownのblock単位所有。resume／teardownから呼ぶため一体で必須
       'scripts/room-mcp-config.mjs',

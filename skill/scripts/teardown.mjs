@@ -50,8 +50,7 @@ export async function teardownProject(options, dependencies = {}) {
   const env = { ...process.env }
   delete env.PEERTABLE_POST_TOKEN
   const script = dependencies.runScript ?? runScript
-  const credential = script('seat-credential.mjs', ['prepare', project, state.room, 'teardown'], { env })
-  const api = dependencies.api ?? new RoomApi(state, { credential })
+  const api = dependencies.api ?? new RoomApi(state)
   const aiterm = dependencies.aiterm ?? new AitermClient({ env })
   const steps = []
   const errors = []

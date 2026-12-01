@@ -107,10 +107,9 @@ export async function launchSeat(options, dependencies = {}) {
 
   // 登録前に中断した席も、公開envで同じroomの本人と確認して撤去する。
   await leave(project, name)
-  const credential = script('seat-credential.mjs', ['prepare', project, state.room, name], { env })
   Object.assign(env, {
-    PEERTABLE_URL: state.server_url, PEERTABLE_ROOM: state.room, PEERTABLE_MEMBER: name,
-    PEERTABLE_CREDENTIAL_FILE: credential, PEERTABLE_HARNESS: harness, PEERTABLE_VENDOR: harness,
+    PEERTABLE_URL: state.server_url, PEERTABLE_WRITE_URL: process.env.PEERTABLE_WRITE_URL || state.server_url, PEERTABLE_ROOM: state.room, PEERTABLE_MEMBER: name,
+    PEERTABLE_HARNESS: harness, PEERTABLE_VENDOR: harness,
     PEERTABLE_MODEL: model, PEERTABLE_EFFORT: effort || '', PEERTABLE_ROLE: placement.roles[0],
     PEERTABLE_ROLES: placement.roles.join(','), PEERTABLE_MISSION: options.mission || '',
   })
@@ -119,7 +118,7 @@ export async function launchSeat(options, dependencies = {}) {
     LATTICE_TODO_ACTOR_HOST: env.LATTICE_TODO_ACTOR_HOST || hostname(),
     LATTICE_TODO_ACTOR_SESSION: name, LATTICE_TODO_ACTOR_AGENT: name,
   })
-  const api = dependencies.api ?? new RoomApi(state, { credential })
+  const api = dependencies.api ?? new RoomApi(state)
   const aiterm = dependencies.aiterm ?? new AitermClient({ env })
   const sessionId = `peer-${name}`
   let launched = false
@@ -135,7 +134,7 @@ export async function launchSeat(options, dependencies = {}) {
       session_name: sessionId, harness: harnessIds[harness], model, reasoning_effort: effort,
       cwd: project, trust_project: true,
       env_vars: [
-        'PEERTABLE_URL', 'PEERTABLE_ROOM', 'PEERTABLE_MEMBER', 'PEERTABLE_CREDENTIAL_FILE',
+        'PEERTABLE_URL', 'PEERTABLE_ROOM', 'PEERTABLE_MEMBER', 'PEERTABLE_WRITE_URL',
         'PEERTABLE_HARNESS', 'PEERTABLE_VENDOR', 'PEERTABLE_MODEL', 'PEERTABLE_EFFORT',
         'PEERTABLE_ROLE', 'PEERTABLE_ROLES', 'PEERTABLE_MISSION', 'PEERTABLE_PLAN',
         'LATTICE_CLI', 'LATTICE_TODO_ACTOR_HOST', 'LATTICE_TODO_ACTOR_SESSION', 'LATTICE_TODO_ACTOR_AGENT',
@@ -189,7 +188,7 @@ export async function launchSeat(options, dependencies = {}) {
     if (launched) {
       try { await leave(project, name, { aiterm, api }) }
       catch (rollback) { throw new AggregateError([error, rollback], `着座失敗後の撤去も失敗しました: ${error.message}; ${rollback.message}`) }
-    } else script('seat-credential.mjs', ['remove', project, credential], { env })
+    }
     throw error
   } finally {
     if (launchPhase) endSeatLaunch(project, name)

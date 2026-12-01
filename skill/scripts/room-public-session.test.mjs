@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
-test('実room clientが公開session IDと席資格で参加・投稿し、serverが公開観測先への配達経路を認識する', { timeout: 20_000 }, async t => {
+test('実room clientが公開session IDと参加・投稿し、serverが公開観測先への配達経路を認識する', { timeout: 20_000 }, async t => {
   const root = fileURLToPath(new URL('../../', import.meta.url))
   const dir = mkdtempSync(join(tmpdir(), 'peertable-room-public-'))
   const socket = createServer()
@@ -18,10 +18,8 @@ test('実room clientが公開session IDと席資格で参加・投稿し、serve
   await once(socket, 'listening')
   const port = socket.address().port
   await new Promise(resolve => socket.close(resolve))
-  const credential = join(dir, 'fixture.token')
-  writeFileSync(credential, 'fixture-token\n', { mode: 0o600 })
   const server = spawn(process.execPath, [join(root, 'room/server.mjs')], {
-    env: { ...process.env, PEERTABLE_PORT: String(port), PEERTABLE_DATA: dir, PEERTABLE_POST_TOKEN: 'fixture-token' },
+    env: { ...process.env, PEERTABLE_PORT: String(port), PEERTABLE_DATA: dir },
     stdio: ['ignore', 'ignore', 'pipe'],
   })
   const mcp = new Client({ name: 'peertable-public-session-test', version: '1' })
@@ -43,14 +41,14 @@ test('実room clientが公開session IDと席資格で参加・投稿し、serve
   const { harness, model, effort } = placement.settings
   const env = { ...process.env, PEERTABLE_URL: `http://127.0.0.1:${port}`, PEERTABLE_ROOM: 'fixture',
     PEERTABLE_MEMBER: 'alice', PEERTABLE_HARNESS: harness, PEERTABLE_VENDOR: harness, PEERTABLE_MODEL: model,
-    PEERTABLE_EFFORT: effort, PEERTABLE_ROLE: '実装', PEERTABLE_ROLES: '実装', PEERTABLE_CREDENTIAL_FILE: credential,
+    PEERTABLE_EFFORT: effort, PEERTABLE_ROLE: '実装', PEERTABLE_ROLES: '実装',
     AITERM_SESSION_ID: '公開-session-日本語',
   }
   delete env.PEERTABLE_POST_TOKEN
   await mcp.connect(new StdioClientTransport({ command: process.execPath, args: [join(root, 'room/client.mjs')], env, stderr: 'pipe' }))
   const api = async (path, options = {}) => {
     const response = await fetch(`${env.PEERTABLE_URL}/api/fixture/${path}`, {
-      ...options, headers: { 'content-type': 'application/json', 'X-Peertable-Token': 'fixture-token' },
+      ...options, headers: { 'content-type': 'application/json' },
     })
     assert.equal(response.ok, true, `${path}: ${response.status}`)
     return response.json()

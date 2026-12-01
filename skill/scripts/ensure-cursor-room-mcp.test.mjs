@@ -25,12 +25,12 @@ test('Cursorのproject MCPへroomだけを追加し、既存serverを保って�
   const config = JSON.parse(readFileSync(f.file, 'utf8'))
   assert.deepEqual(config.mcpServers.room, expectedCursorRoomMcp(f.root))
   assert.deepEqual(config.mcpServers.room.env, Object.fromEntries([
-    'PEERTABLE_URL', 'PEERTABLE_ROOM', 'PEERTABLE_MEMBER', 'PEERTABLE_CREDENTIAL_FILE',
+    'PEERTABLE_URL', 'PEERTABLE_ROOM', 'PEERTABLE_MEMBER', 'PEERTABLE_WRITE_URL',
     'PEERTABLE_HARNESS', 'PEERTABLE_VENDOR', 'PEERTABLE_MODEL', 'PEERTABLE_EFFORT',
     'PEERTABLE_ROLE', 'PEERTABLE_ROLES', 'PEERTABLE_MISSION', 'AITERM_SESSION_ID',
   ].map(key => [key, '${env:' + key + '}'])))
   assert.equal(config.mcpServers.room.env.PEERTABLE_POST_TOKEN, undefined)
-  assert.equal(config.mcpServers.room.env.PEERTABLE_CREDENTIAL_FILE, '${env:PEERTABLE_CREDENTIAL_FILE}')
+  assert.equal(config.mcpServers.room.env.PEERTABLE_CREDENTIAL_FILE, undefined)
   assert.deepEqual(config.mcpServers.other, { command: 'other' })
   assert.equal(existsSync(f.marker), true)
   assert.equal(removeCursorRoomMcp(f.project, f.root).status, 'removed')

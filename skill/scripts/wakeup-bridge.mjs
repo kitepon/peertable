@@ -14,7 +14,7 @@ import {
   unlinkSync, writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { resolvePostToken } from './seat-usage.mjs'
+import { writeUrl } from './seat-usage.mjs'
 import { AitermClient } from './aiterm-client.mjs'
 import { seatSessionId } from './seat-session.mjs'
 import { passSeatApproval } from './seat-approval.mjs'
@@ -130,8 +130,7 @@ process.on('SIGINT', cleanup)
 // 心拍が 90 秒途絶えると server が wakeup_bridge_down、書込 403 は server が bridge_auth_failed
 // として実効表示する。receipt は TUI 投入の成立確認後にだけ delivered を書き、席不在系は
 // seat_unavailable を書く——room 保存を配達成功と見せる面を server 側から潰すための唯一の書き手。
-const postToken = resolvePostToken(process.env)
-const writeHeaders = { 'Content-Type': 'application/json', ...(postToken ? { 'X-Peertable-Token': postToken } : {}) }
+const writeHeaders = { 'Content-Type': 'application/json' }
 const BEAT_MS = 30_000
 let lastBeatAt = 0
 let beatSupported = null
@@ -139,7 +138,7 @@ async function beatBridge() {
   const now = Date.now()
   if (beatSupported === false || now - lastBeatAt < BEAT_MS) return
   try {
-    const res = await fetch(`${url}/api/${encodeURIComponent(room)}/bridges`, {
+    const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/bridges`), {
       method: 'POST', headers: writeHeaders,
       body: JSON.stringify({ kind: 'wakeup', pid: process.pid, state: 'running' }),
     })
@@ -183,7 +182,7 @@ async function notifyParentOfFailure(seq, recipient, result, reason, immediate =
   if (streak < 2 && !immediate) return
   if (notifiedFailures.has(key)) return
   try {
-    const res = await fetch(`${url}/api/${encodeURIComponent(room)}/messages`, {
+    const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/messages`), {
       method: 'POST', headers: writeHeaders,
       body: JSON.stringify({
         from: 'wakeup', to: parents.length === 1 ? parents[0] : parents,
@@ -204,7 +203,7 @@ async function postReceipt(seq, recipient, result, reason = null, immediate = fa
   const value = `${result}:${reason ?? ''}`
   if (postedReceipts.get(key) === value) return
   try {
-    const res = await fetch(`${url}/api/${encodeURIComponent(room)}/deliveries`, {
+    const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/deliveries`), {
       method: 'POST', headers: writeHeaders,
       body: JSON.stringify({ seq, recipient, result, ...(reason ? { reason } : {}) }),
     })

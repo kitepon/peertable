@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFile
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
-import { resolvePostToken } from './seat-usage.mjs'
+import { writeUrl } from './seat-usage.mjs'
 import { resolveLatticeExecutable } from './seat-usage.mjs'
 import { latticeTaskAvailable } from './alarm-condition.mjs'
 import { observePidCommand } from './seat-identity.mjs'
@@ -57,8 +57,6 @@ const setup = JSON.parse(readFileSync(join(team, 'setup-state.json'), 'utf8'))
 const { room, server_url: url } = setup
 // 他のbridgeやlaunchと同じく、setup記録が空ならLATTICE_CLI、無ければPATH上のlatticeを使う
 const lattice = resolveLatticeExecutable(setup.lattice_cli || process.env.LATTICE_CLI || 'lattice')
-const token = resolvePostToken(process.env)
-if (!token) { console.error('ALARM_BRIDGE_TOKEN_MISSING: 書込トークンが無い'); process.exit(1) }
 mkdirSync(alarmsDir, { recursive: true })
 
 const self = observePidCommand(process.pid)
@@ -72,9 +70,9 @@ process.on('SIGTERM', cleanup)
 process.on('SIGINT', cleanup)
 
 async function wake(seat, note) {
-  const res = await fetch(`${url}/api/${encodeURIComponent(room)}/messages`, {
+  const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/messages`), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Peertable-Token': token },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: 'alarm', to: seat, body: `[待機解放条件成立] ${note}` }),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)

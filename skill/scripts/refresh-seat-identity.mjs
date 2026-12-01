@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // 台帳のargv_digestを、Aitermの公開プロセス観測へ揃える。
 // pid / lstart が台帳と違うときは書き換えず終わる（pid 推定も再利用も禁止）。
-import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 
 import { AitermClient } from './aiterm-client.mjs'
 import { seatSessionId } from './seat-session.mjs'
+import { writeUrl } from './seat-usage.mjs'
 
 export function refreshSeatRecord(raw, observed, recordedAt) {
   if (!Number.isSafeInteger(raw?.pid) || raw.pid < 1) {
@@ -82,14 +81,9 @@ if (isCli) {
     process.stdout.write(`${JSON.stringify({ outcome: 'unchanged', name, pid: raw.pid, argv_digest: raw.argv_digest })}\n`)
     process.exit(0)
   }
-  // 書込は席別 credential 経由（秘密値を argv/env に載せない既存境界を使う）
-  const credentialHelper = join(dirname(fileURLToPath(import.meta.url)), 'seat-credential.mjs')
-  const run = promisify(execFile)
-  const credential = (await run('node', [credentialHelper, 'prepare', resolve(project), setup.room, name],
-    { env: { ...process.env, PEERTABLE_POST_TOKEN: undefined } })).stdout.trim()
   const body = JSON.stringify({ name, argv_digest: next.argv_digest, identity_recorded_at: next.recorded_at })
-  await run('node', [credentialHelper, 'request', credential, 'POST', `${api}/members`, body],
-    { env: { ...process.env, PEERTABLE_POST_TOKEN: undefined } })
+  const res = await fetch(writeUrl(`${api}/members`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+  if (!res.ok) throw new Error(`POST members: HTTP ${res.status}`)
   process.stdout.write(`${JSON.stringify({
     outcome: 'updated',
     name,

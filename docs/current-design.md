@@ -95,7 +95,16 @@ roomは解散状態（archive）を持つ。teardownがroomをarchiveし、公�
 
 session IDは公開`AITERM_SESSION_ID`とMCP応答から取得する。`pty_list`の明示envと`pty_observe`の状態・本人性・活動差分を使い、内部state・namespace・socket・画面分類をPeertableへ複製しない。起動準備は`agent_launch`の`startup.ready`、承認は公開approval API、メンバーへの入力は統合`pty_send`のreceiptで確認する。Aitermが実行中への差し込みと待機中の新規ターンを選ぶ。API不足は再現と必要契約をAitermへ渡して解消する。
 
-root MCPはblock単位の所有を記録し、既存の他のblockを保つ。Cursor席では公式project設定`.cursor/mcp.json`のroom定義に、必要な席情報と`AITERM_SESSION_ID`を`${env:NAME}`で明示する。credentialはファイルpathだけを補間する。PeertableはCursor専用定義と照合を所有し、resumeで管理済みlegacy定義を更新する。利用者の定義と手編集された定義はtyped conflictで保つ。停止やroom操作に失敗した解散は`.team/`を残して同じ入口から再実行できる状態にする。
+root MCPはblock単位の所有を記録し、既存の他のblockを保つ。Cursor席では公式project設定`.cursor/mcp.json`のroom定義に、必要な席情報と`AITERM_SESSION_ID`を`${env:NAME}`で明示する。書込先は`PEERTABLE_WRITE_URL`だけを補間する（鍵は載せない）。PeertableはCursor専用定義と照合を所有し、resumeで管理済みlegacy定義を更新する。利用者の定義と手編集された定義はtyped conflictで保つ。停止やroom操作に失敗した解散は`.team/`を残して同じ入口から再実行できる状態にする。
+
+### 書込境界（鍵を持たない）
+
+席MCP（`room/client.mjs`）、bridge、`post-message.mjs`、`set-mission.sh`、`RoomApi`は書込の鍵を持たない。読み（GET）は`PEERTABLE_URL`のroomへ直接送る。書込（POST/DELETE）は`PEERTABLE_WRITE_URL`のorigin（既定はroom自身）へ、pathを変えずに送る。本番ではhostの`auth serve peertable`（loopback転送、認証仲介moduleが鍵`http peertable`を足す、owner: サクラ/Rai）がその口で、許可は呼び出しフォルダ単位。鍵なしのstandalone roomは`PEERTABLE_WRITE_URL`未設定のまま直接動く。roomは受け取った鍵のSHA-256だけを持つ（`PEERTABLE_POST_TOKEN_SHA256`）。module socketの無い端末（macbook・fox・rabbit）はmain-serverの転送へsshトンネルで届かせ、その端末のloopback URLを`PEERTABLE_WRITE_URL`に置く。
+
+| 流れ | 入口 | 経路 | 鍵 |
+|---|---|---|---|
+| 読み | client/bridge/RoomApi GET | PEERTABLE_URL（room） | 不要 |
+| 書込 | client/bridge/RoomApi POST・post-message・set-mission | PEERTABLE_WRITE_URL → auth serve → room | 転送が足す |
 
 ## 7. 着席配置
 

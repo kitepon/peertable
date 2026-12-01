@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { resolveLatticeExecutable, resolvePostToken } from './seat-usage.mjs'
+import { resolveLatticeExecutable, writeUrl } from './seat-usage.mjs'
 import { addressedToParent as messageAddressedToParent, latticeStaffingChanged, tableStallUpdate } from './parent-watch-logic.mjs'
 import { ParentSpool, digest } from './parent-delivery.mjs'
 import { RoomApi } from './room-api.mjs'
@@ -252,15 +252,14 @@ async function acceptLatticeState(next) {
   return true
 }
 
-const receiptToken = resolvePostToken(process.env)
 const postedParentReceipts = new Set()
 async function postParentReceipt(seq) {
   if (postedParentReceipts.has(seq)) return
   postedParentReceipts.add(seq)
   try {
-    const res = await fetch(`${serverUrl}/api/${encodeURIComponent(room)}/deliveries`, {
+    const res = await fetch(writeUrl(`${serverUrl}/api/${encodeURIComponent(room)}/deliveries`), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(receiptToken ? { 'X-Peertable-Token': receiptToken } : {}) },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ seq, recipient: parent, result: 'delivered', reason: 'parent_watch' }),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -375,7 +374,7 @@ async function maintainReceiver() {
     }
     spool.syncStates()
     await spool.deliverReady()
-    try { await spool.flushReceipts(new RoomApi(setup, { credential: spool.read().credential })) }
+    try { await spool.flushReceipts(new RoomApi(setup)) }
     catch (error) { process.stderr.write(`${error.code}: ${error.message}\n`) }
     await spool.publishHealth()
   }

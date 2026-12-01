@@ -47,7 +47,7 @@ export async function runParentClient({ resolveEndpoint = endpointById, identify
         const spool = resolveEndpoint(args.endpoint_id)
         verifyCaller(spool, { harness, owner: parentProcess })
         await stopEndpoint(spool, 'PARENT_LEFT')
-        const api = new RoomApi(setupFor(spool.project), { credential: spool.read().credential })
+        const api = new RoomApi(setupFor(spool.project))
         if ((await api.members()).some(member => member.delivery?.endpoint_id === spool.id)) await api.request(`members/${encodeURIComponent(spool.read().name)}`, { method: 'DELETE' })
         result = { schema: 'peertable.parent-leave-result.v1', endpoint_id: spool.id, state: 'stopped' }
       } else throw failure('PARENT_TOOL_UNKNOWN')

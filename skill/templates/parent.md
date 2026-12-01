@@ -68,16 +68,13 @@ claimと工程完了は`post(to: "all")`、ターン終了時の次の行動は�
 ## 親の再着卓（context が要約された／セッションが替わった時）
 
 1. 新しい shell では、最初に次のブロックをそのまま読み込む。`PEERTABLE_PROJECT` は対象 project の
-   絶対 path、`PEERTABLE_PARENT_NAME` は親の room 名へ置き換える。正規 config を source するので
-   `PEERTABLE_POST_TOKEN` を画面へ表示・貼り直しせず、`setup-state.json` から room の URL/name を
-   復元できる。room 名は URL path 用に percent-encode するため、日本語名でも同じ入口を使える。
+   絶対 path、`PEERTABLE_PARENT_NAME` は親の room 名へ置き換える。`setup-state.json` から room の URL/name を
+   復元する。書込は鍵を持たず、`PEERTABLE_WRITE_URL`（host の `auth serve peertable` のURL）があればそこへ、無ければ room へ直接送る。room 名は URL path 用に percent-encode するため、日本語名でも同じ入口を使える。
 
 <!-- parent-rejoin-shell:start -->
 ```sh
 : "${PEERTABLE_PROJECT:?対象 project の絶対 path を PEERTABLE_PROJECT へ設定すること}"
 PEERTABLE_PARENT_NAME="${PEERTABLE_PARENT_NAME:-bell}"
-. "${HOME}/.config/peertable.env"
-: "${PEERTABLE_POST_TOKEN:?~/.config/peertable.env に PEERTABLE_POST_TOKEN が必要}"
 
 PEERTABLE_URL=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["server_url"])' \
   "$PEERTABLE_PROJECT/.team/setup-state.json")

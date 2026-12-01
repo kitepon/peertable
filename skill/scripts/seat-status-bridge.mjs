@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { STOP_DECLARATION, patrolTargets, decideBridgeContinuation, resolveLatticeExecutable, resolvePostToken, supportsMemberObservation } from './seat-usage.mjs'
+import { STOP_DECLARATION, patrolTargets, decideBridgeContinuation, resolveLatticeExecutable, supportsMemberObservation, writeUrl } from './seat-usage.mjs'
 import { AitermClient } from './aiterm-client.mjs'
 import { SeatObserver } from './seat-observer.mjs'
 import { updateBridgeProgress } from './bridge-record-live.mjs'
@@ -57,7 +57,6 @@ const url = setup.server_url
 const room = setup.room
 // launch-seat.sh:25-27 と同じ解決規則（env が先・無ければ `~/.config/peertable.env`）。
 // **起こす側の shell の env に依存しない**——依存していた時、`export` 欠落だけで常駐が丸ごと死んだ
-const token = resolvePostToken(process.env)
 writeFileSync(pidPath, JSON.stringify({ pid: process.pid, started_at: new Date().toISOString() }) + '\n')
 
 const aiterm = new AitermClient()
@@ -71,9 +70,9 @@ async function seats() {
 }
 
 async function send(name, observation, observedAt) {
-  const res = await fetch(`${url}/api/${encodeURIComponent(room)}/members`, {
+  const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/members`), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Peertable-Token': token } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       name,
       status: observation.status,
@@ -112,9 +111,9 @@ async function nudgeIfDropped(name, busySince) {
   const since = Date.parse(busySince)
   if (messages.some(m => m.from === name && Date.parse(m.ts) >= since && STOP_DECLARATION.test(m.body ?? ''))) return
   try {
-    const res = await fetch(`${url}/api/${encodeURIComponent(room)}/messages`, {
+    const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/messages`), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Peertable-Token': token } : {}) },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: 'alarm', to: name,
         body: '[継続] 停止宣言なしにターンが終了した。未完の作業があれば続行すること。手番が無いなら規約どおり [待機] を宣言してから沈黙すること。' }),
     })
@@ -186,9 +185,9 @@ async function patrolClaims() {
         if (!response.ok) throw new Error(`members HTTP ${response.status}`)
         const parents = parentRecipients((await response.json()).members)
         if (!parents.length) throw new Error("PARENT_RECIPIENT_MISSING")
-        const posted = await fetch(`${url}/api/${encodeURIComponent(room)}/messages`, {
+        const posted = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/messages`), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Peertable-Token': token } : {}) },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ from: 'alarm', to: parents.length === 1 ? parents[0] : parents,
             body: `[縮退疑い] ${seat} は工程 ${task} を保有したまま、継続催促${streak}回に停止宣言も進捗も返していない。空返事ループの可能性が高い。席の再起動を検討すること` }),
         })
@@ -200,9 +199,9 @@ async function patrolClaims() {
       }
     }
     try {
-      const res = await fetch(`${url}/api/${encodeURIComponent(room)}/messages`, {
+      const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/messages`), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Peertable-Token': token } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ from: 'alarm', to: seat,
           body: `[継続] あなたがclaim中の工程 ${task} が着手中のまま、ターン終了後の待機宣言なしに席が停止している。作業を続行するか、外部待ちなら目覚まし条件を登録して [待機] を宣言してから終えること。` }),
       })
@@ -223,9 +222,9 @@ async function beatBridge() {
   const now = Date.now()
   if (bridgeBeatSupported === false || now - lastBridgeBeatAt < HEARTBEAT_MS) return
   try {
-    const res = await fetch(`${url}/api/${encodeURIComponent(room)}/bridges`, {
+    const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/bridges`), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Peertable-Token': token } : {}) },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'seat_status', pid: process.pid, state: 'running' }),
     })
     if (res.status === 404) {

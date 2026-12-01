@@ -1,9 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { resolveWindowsCommand, resolveWindowsLatticeCommand } from './platform/windows/resolve-lattice-command.mjs'
-
-const POST_TOKEN_LINE = /^\s*(?:export\s+)?PEERTABLE_POST_TOKEN\s*=\s*(.*)$/
 
 export function supportsMemberObservation(payload) {
   return payload?.capabilities?.member_observation_v1 === true
@@ -23,37 +19,13 @@ export function resolveLatticeInvocation(cli, argv, {
   return resolveWindowsCommand(cli, argv, { platform, exists, pwsh })
 }
 
-/**
- * `~/.config/peertable.env` の本文から書込トークンを読む。**`export` の有無に依存しない。**
- * 2026-08-10 実測: `export` を落とした設定ファイルを `source` した shell から `nohup node …` で
- * 起こした bridge は、トークンを持たないまま常駐して **4時間 HTTP 403 を撃ち続けた**。
- * 起こす側の shell の書き方に、常駐の生死を握らせない。
- */
-export function parsePostTokenEnvFile(text) {
-  if (typeof text !== 'string') return null
-  for (const line of text.split('\n')) {
-    const matched = POST_TOKEN_LINE.exec(line)
-    if (!matched) continue
-    let value = matched[1].trim()
-    const quoted = (value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))
-    if (quoted && value.length >= 2) value = value.slice(1, -1)
-    if (value) return value
-  }
-  return null
-}
-
-/**
- * launch-seat.sh:25-27 と同じ解決規則で書込トークンを決める（直接env → 席別credential → 設定file）。
- * 規則を二重に書かない——常駐bridgeは起こし側のshell envを継承しないため、席別credentialのpathを
- * 明示的に渡す。readFileは試験のための注入口で、既定は実ファイルを読む。
- */
-export function resolvePostToken(env, readFile = path => { try { return readFileSync(path, 'utf8') } catch { return null } }) {
-  if (env.PEERTABLE_POST_TOKEN) return env.PEERTABLE_POST_TOKEN
-  if (env.PEERTABLE_CREDENTIAL_FILE) {
-    const token = readFile(env.PEERTABLE_CREDENTIAL_FILE)
-    return typeof token === 'string' ? token.trim() : ''
-  }
-  return parsePostTokenEnvFile(readFile(join(env.HOME || homedir(), '.config', 'peertable.env'))) ?? ''
+// 書込は鍵を持たない。PEERTABLE_WRITE_URL に host の auth serve peertable（loopback転送、例 http://127.0.0.1:18861）を置くと、鍵はそこが足す。読みは直接 room へ。
+// 未設定なら room 直接（鍵なしの standalone room 用）。
+export const writeUrl = url => {
+  const base = process.env.PEERTABLE_WRITE_URL?.replace(/\/$/, '')
+  if (!base) return url
+  const u = new URL(url)
+  return `${base}${u.pathname}${u.search}`
 }
 
 /**

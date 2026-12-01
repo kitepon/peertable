@@ -1,7 +1,6 @@
 // 親runtimeの起動・移行・診断・停止。親harnessそのものは停止しない。
 import { existsSync, readFileSync, rmSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ParentSpool } from './parent-delivery.mjs'
@@ -26,10 +25,6 @@ export function actorEnvironment(project, name) {
   const file = join(project, '.team', process.platform === 'win32' ? 'parent-env.ps1' : 'parent-env.sh')
   writeFileSync(file, Object.entries(values).map(([key, value]) => process.platform === 'win32' ? `$env:${key} = ${psQuote(value)}` : `export ${key}=${posixQuote(value)}`).join('\n') + '\n', { mode: 0o600 })
   return { file, command: `. ${process.platform === 'win32' ? psQuote(file) : posixQuote(file)}` }
-}
-export function credentialFor(project, state, name) {
-  if (process.env.PEERTABLE_CREDENTIAL_FILE) return process.env.PEERTABLE_CREDENTIAL_FILE
-  return execFileSync(steer.liveNodeExecutable(), [fileURLToPath(new URL('./seat-credential.mjs', import.meta.url)), 'prepare', project, state.room, name], { encoding: 'utf8' }).trim()
 }
 export function projectEndpoints(project) {
   const dir = join(project, '.team', 'parent-delivery')
@@ -95,7 +90,7 @@ export async function startEndpoint(spool) {
     if (saved.watcher && sameProcess(saved.watcher)) return
     const pid = launchDetached({
       executable: steer.liveNodeExecutable(), args: [watcherEntry, spool.project, state.name, '--deliver', spool.id], cwd: spool.project,
-      env: { ...process.env, PEERTABLE_CREDENTIAL_FILE: state.credential, PEERTABLE_WATCH_NO_STDIN: '1' },
+      env: { ...process.env, PEERTABLE_WATCH_NO_STDIN: '1' },
       logFile: join(spool.root, 'watch.log'),
       onError: error => { spool.update({ runtime: 'failed', error_code: 'PARENT_WATCH_START_FAILED', error_detail: error.message }) },
     })
@@ -110,14 +105,14 @@ export async function startEndpoint(spool) {
  */
 export async function joinEndpoint(projectArg, name, caller, parent, display = {}) {
   const project = realpathSync(projectArg), setup = setupFor(project)
-  const api = new RoomApi(setup, { credential: credentialFor(project, setup, name) })
+  const api = new RoomApi(setup)
   let spool = projectEndpoints(project).find(item => { const saved = item.read(); return saved.name === name && saved.runtime !== 'stopped' && saved.schema === 'peertable.parent-spool.v2' })
   if (spool && !Number.isSafeInteger(spool.read().cursor)) throw failure('PARENT_CURSOR_MISSING')
   if (!spool) {
     for (const old of projectEndpoints(project).filter(item => item.read().name === name && item.read().runtime !== 'stopped')) await stopEndpoint(old, 'PARENT_ENDPOINT_REPLACED')
     const summary = await api.request('summary')
     if (!Number.isSafeInteger(summary.seq)) throw failure('PARENT_START_SEQ_INVALID')
-    spool = ParentSpool.create(project, { name, harness: caller.harness, caller, room: setup.room, server_url: setup.server_url.replace(/\/$/u, ''), start_seq: summary.seq, credential: api.credential })
+    spool = ParentSpool.create(project, { name, harness: caller.harness, caller, room: setup.room, server_url: setup.server_url.replace(/\/$/u, ''), start_seq: summary.seq })
     if ((await api.members()).some(member => member.name === name && member.delivery?.kind === 'parent_watch')) await migrateLegacy(spool, api)
   }
   spool.rebind(steer.openChannel(PEERTABLE_PROFILE, parent), caller)

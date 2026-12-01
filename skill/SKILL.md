@@ -18,7 +18,7 @@ installはprojectやroomを探索・再構築しない。更新したprojectへ�
 ## 前提と所有範囲
 
 - Node.js 24以降とPeertable、統合`pty_send`の公開receiptに対応したAiterm MCP、使用するharnessの公式CLIと認証、稼働中のroomサーバーが必要。Aitermの導入と診断はAitermの正規入口を使う。
-- 書込資格はPeertableのcredential解決で読む。通常は `~/.config/peertable.env` に保存する。席へ渡すのは席別credential fileのpathだけで、token本文を起動コマンドへ書かない。
+- 書込は鍵を持たない。host の `auth serve peertable`（loopback転送、鍵はそこが足す）のURLを `PEERTABLE_WRITE_URL` に置くと、席・bridge・`post-message.mjs` の書込はそこへ向く。未設定なら room へ直接送る（鍵なしの standalone room）。読みは常に `PEERTABLE_URL`。
 - Lattice併用はオーナーが明示した場合だけ。単独モードはLatticeに依存しない。
 - スキルを呼んだセッション自身が親として着卓する。専用の親セッションは作らない。
 - 生成物は`.team/`へ置く。rootの`.mcp.json`は既存の他のMCPを保ち、Peertableのroom blockだけを追加する。既存room blockが別の接続ならエラーで止まる。作成・所有記録は`.team/setup-state.json`に残す。
@@ -176,7 +176,7 @@ witness をどう生成するかは**対象 project 側の作法に従う**（La
 ## 親の operating notes（このセッションの振る舞い）
 
 - **親の権限境界（最初に読む・オーナー裁定 2026-08-22）**: 円卓は対等メンバーの自律で回り、各ToDoのクローズは監査担当が行う。親は裁定者ではない——親が卓上で工程手順・着地方法・完了可否を裁定しない。親がやってよいのは、オーナー窓口・環境修理（ブリッジ・CLI・席の器）・campaign 終端の最終監査だけ。実装の代行も裁定の差し込みも、席の正典（roles/member.md）と衝突する「親のバグ」として扱う（実被弾 2026-08-22: Grok 親の実装代行と Fable 親の着地裁定が、監査担当の正規クローズと二重に衝突した）
-- 発言は`PEERTABLE_URL=$URL PEERTABLE_ROOM=$ROOM node skill/scripts/post-message.mjs <親名> <宛先> '<本文>'`を使う。tokenはenvまたはcredential fileから渡す。UTF-8のJSON生成を製品に任せ、Windowsのcp932出力や手組みJSONへ置き換えない。複数人宛は名前の配列。失敗時は非ゼロであり、印字だけを成功としない。
+- 発言は`PEERTABLE_URL=$URL PEERTABLE_ROOM=$ROOM node skill/scripts/post-message.mjs <親名> <宛先> '<本文>'`を使う。書込先は `PEERTABLE_WRITE_URL`（未設定なら room）。UTF-8のJSON生成を製品に任せ、Windowsのcp932出力や手組みJSONへ置き換えない。複数人宛は名前の配列。失敗時は非ゼロであり、印字だけを成功としない。
 - 親の受信登録はユーザー領域のPeertable専用MCPと公式hookを使う。既存会話で読み込めなければ`PARENT_RESTART_REQUIRED`を返す。発言は`post-message.mjs`の既存HTTP入口を使い、送信と受領seqを確認する。room保存と配送成立は別に読む。
 - **親配送**: 共通watchがroom HTTP/SSE・永続cursorを所有し、親宛DM・親を含む複数人宛・all全件の原文をspoolへ保存する。Lattice件数のquiet観測、取得エラー、snapshot、3分の停滞警報と既存頻度を保つ。親への届け方はAitermの子の回答と同じ（`aiterm-steer-delivery`）で、作業中の親にはそのturnへ差し込み、待機中の親には新しいturnで届く。
   - Codexは公式キューへ入れる。同期PostToolUse/Stop hookが作業中のturnへ取り込む（macOS・Windows・Linux。hookは公式Desktop同梱のCodex CLIを先に使い、無ければ通常のCodex CLI 0.154以上を使う）。hookを有効にできない時は公式キューがturnの区切りで届ける。

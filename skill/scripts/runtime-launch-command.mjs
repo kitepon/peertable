@@ -1,7 +1,7 @@
 // Peertableの常駐コマンドだけをOS標準shellの構文へ変換する。
 // 永続PTYの作成・送信・終了・backend選択はAiterm公開APIが担当する。
 export function runtimeLaunchCommand({ executable, script, project, args = [], log, env = {}, platform = process.platform }) {
-  const names = ['PEERTABLE_CREDENTIAL_FILE', 'PEERTABLE_URL', 'PEERTABLE_PARENT_NAME']
+  const names = ['PEERTABLE_WRITE_URL', 'PEERTABLE_URL', 'PEERTABLE_PARENT_NAME']
   if (platform === 'win32') {
     const quote = value => `'${String(value).replaceAll("'", "''")}'`
     return [

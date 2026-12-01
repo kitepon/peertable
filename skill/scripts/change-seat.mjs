@@ -32,8 +32,7 @@ export async function changeSeat(options, dependencies = {}) {
   if (!name || !/^[A-Za-z0-9._:-]+$/.test(name) || !/^[A-Za-z0-9._:-]+$/.test(parent)) fail('SEAT_CHANGE_ARGS_INVALID', '席名と親名が不正です')
   if (!options.model && !options.effort) fail('SEAT_CHANGE_ARGS_INVALID', '--modelまたは--effortを指定してください')
   const state = readSetup(project)
-  const credential = (dependencies.runScript ?? runScript)('seat-credential.mjs', ['path', project, state.room, name])
-  const api = dependencies.api ?? new RoomApi(state, { credential })
+  const api = dependencies.api ?? new RoomApi(state)
   const old = (await api.members()).find(member => member.name === name)
   if (!old?.model || !(old.harness ?? old.vendor)) fail('SEAT_CHANGE_MEMBER_METADATA_MISSING', name)
   const oldHarness = old.harness ?? old.vendor
