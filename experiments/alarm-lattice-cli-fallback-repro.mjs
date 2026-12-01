@@ -33,7 +33,7 @@ const server = createServer((req, res) => {
   let body = ''
   req.on('data', chunk => { body += chunk })
   req.on('end', () => {
-    posted.push({ url: req.url, token: req.headers['x-peertable-token'], body: JSON.parse(body || '{}') })
+    posted.push({ url: req.url, body: JSON.parse(body || '{}') })
     res.writeHead(200, { 'content-type': 'application/json' }).end('{"seq":1}')
   })
 })
@@ -46,7 +46,7 @@ writeFileSync(join(project, '.team', 'alarms', 'fixture.json'), JSON.stringify({
   condition: { type: 'lattice_task_ready', task_id: 'T01', plan_key: 'fixture-plan' },
 }))
 
-const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, PEERTABLE_POST_TOKEN: 'fixture-token' }
+const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }
 delete env.LATTICE_CLI
 const bridge = spawn(process.execPath, [join(root, 'skill/scripts/alarm-bridge.mjs'), project], { env, stdio: ['ignore', 'ignore', 'pipe'] })
 let log = ''
@@ -61,8 +61,7 @@ server.close()
 rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 
 check('lattice_cli が空でも PATH の lattice で条件を評価して起こす',
-  posted.length === 1 && posted[0].url === '/api/fixture/messages' && posted[0].body.to === 'rin'
-    && posted[0].token === 'fixture-token',
+  posted.length === 1 && posted[0].url === '/api/fixture/messages' && posted[0].body.to === 'rin',
   JSON.stringify(posted))
 check('評価失敗を記録しない', !log.includes('ALARM_CONDITION_EVALUATION_FAILED'), log.trim().split('\n').slice(-2).join(' / '))
 

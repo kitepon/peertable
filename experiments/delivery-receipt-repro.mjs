@@ -14,7 +14,6 @@ import { processIdentity } from '../skill/scripts/parent-platform.mjs'
 import { RoomApi } from '../skill/scripts/room-api.mjs'
 
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)))
-const TOKEN = 'delivery-receipt-repro-token'
 const ROOM = 'delivery-receipt-repro'
 const root = mkdtempSync(join(tmpdir(), 'peertable-delivery-receipt-'))
 
@@ -35,11 +34,11 @@ const check = (label, condition, detail = '') => {
 
 const port = await freePort()
 const server = spawn(process.execPath, [join(REPO, 'room/server.mjs')], {
-  env: { ...process.env, PEERTABLE_PORT: String(port), PEERTABLE_DATA: root, PEERTABLE_POST_TOKEN: TOKEN },
+  env: { ...process.env, PEERTABLE_PORT: String(port), PEERTABLE_DATA: root },
   stdio: ['ignore', 'ignore', 'pipe'],
 })
 const base = `http://127.0.0.1:${port}/api/${ROOM}`
-const headers = { 'Content-Type': 'application/json', 'X-Peertable-Token': TOKEN }
+const headers = { 'Content-Type': 'application/json' }
 const post = (path, body) => fetch(`${base}/${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
 try {
   for (let i = 0; i < 80; i++) {
@@ -113,16 +112,15 @@ try {
   check('unknownは公開され受付証拠が残る', unknown.state === 'unknown' && unknown.queued_submission_id === receipt.queued_submission_id && unknown.accepted_at === receipt.accepted_at)
   // AのHTTPを保留し、別processのBがunknownを先に確定してから古いAを後着させる。
   const racedMessage = await (await post('messages', { from: 'mio', to: 'native-parent', body: 'receipt順序反転' })).json()
-  const credential = join(root, 'receipt-token'); writeFileSync(credential, TOKEN, { mode: 0o600 })
-  const spool = ParentSpool.create(root, { endpoint_id: endpoint, name: 'native-parent', room: ROOM, server_url: `http://127.0.0.1:${port}`, credential, start_seq: 0, harness: 'codex', caller: { harness: 'codex', owner: processIdentity(process.pid) } })
+  const spool = ParentSpool.create(root, { endpoint_id: endpoint, name: 'native-parent', room: ROOM, server_url: `http://127.0.0.1:${port}`, start_seq: 0, harness: 'codex', caller: { harness: 'codex', owner: processIdentity(process.pid) } })
   spool.saveEvent({ type: 'parent_dm', seq: racedMessage.seq, body: 'receipt順序反転' })
   const record = spool.read().records[0], accepted = { queued_submission_id: 'race-official-id', accepted_at: '2026-09-28T02:00:00Z' }
   spool.settle(record.delivery_id, 'submitted', 'codex_queue_accepted', accepted)
-  const roomApi = new RoomApi(spool.read(), { credential }); let releaseA, startedA
+  const roomApi = new RoomApi(spool.read()); let releaseA, startedA
   const started = new Promise(resolve => { startedA = resolve }), delayA = new Promise(resolve => { releaseA = resolve })
   const flushA = spool.flushReceipts({ request: async (path, args) => { startedA(); await delayA; return roomApi.request(path, args) } })
   await started
-  const code = `import {ParentSpool} from ${JSON.stringify(new URL('../skill/scripts/parent-delivery.mjs', import.meta.url).href)};import {RoomApi} from ${JSON.stringify(new URL('../skill/scripts/room-api.mjs', import.meta.url).href)};const s=new ParentSpool(process.argv[1],process.argv[2]);s.settle(s.read().records[0].delivery_id,'unknown','hook_output_unknown');await s.flushReceipts(new RoomApi(s.read(),{credential:s.read().credential}));`
+  const code = `import {ParentSpool} from ${JSON.stringify(new URL('../skill/scripts/parent-delivery.mjs', import.meta.url).href)};import {RoomApi} from ${JSON.stringify(new URL('../skill/scripts/room-api.mjs', import.meta.url).href)};const s=new ParentSpool(process.argv[1],process.argv[2]);s.settle(s.read().records[0].delivery_id,'unknown','hook_output_unknown');await s.flushReceipts(new RoomApi(s.read()));`
   const childB = spawn(process.execPath, ['--input-type=module', '-e', code, root, endpoint], { stdio: ['ignore', 'ignore', 'pipe'] }); let childError = ''
   childB.stderr.on('data', chunk => { childError += chunk })
   const [childStatus] = await once(childB, 'exit'); if (childStatus !== 0) throw new Error(childError)
