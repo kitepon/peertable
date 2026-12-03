@@ -11,7 +11,7 @@ import { boundedRecent, boundedUnread } from './message-bounds.mjs'
 
 // client.mjs 側のハードコード版数。package.json の version と一致していることを
 // diagnostics の version_consistency が見る（2 つの版数源の drift 検出。決定45）
-const MCP_VERSION = '0.9.14'
+const MCP_VERSION = '0.9.15'
 
 const USAGE = `usage:
   peertable-client                       room MCP サーバーとして起動する（.mcp.json 経由の通常経路）
