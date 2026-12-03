@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
-const source = await readFile(process.argv[2] ?? new URL('../room/server.mjs', import.meta.url), 'utf8')
+const source = await readFile(process.argv[2] ?? new URL('../room/web-ui.mjs', import.meta.url), 'utf8')
 
 assert.match(source, /if\(st\)c\.classList\.add\('is-'\+st\)/,
   'fresh statusだけをchip classへ写す')

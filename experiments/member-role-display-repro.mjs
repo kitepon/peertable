@@ -12,8 +12,9 @@ assert.match(
   /const MEMBER_EVENT_FIELDS = \['status', 'busy_since', 'harness', 'model', 'effort', 'roles', 'mission'\]/,
   'roles 変更は閲覧者が気づく欄として SSE に載る',
 )
+const uiSource = await readFile(new URL('../room/web-ui.mjs', import.meta.url), 'utf8')
 assert.match(
-  source,
+  uiSource,
   /const rolesText=Array\.isArray\(m\.roles\)&&m\.roles\.length\?m\.roles\.join\('・'\):''[\s\S]*const settingsText=\[m\.model,m\.effort\]\.filter\(Boolean\)\.join\('×'\)/,
   '素性行は roles と model / effort を同じチップのmetadataへ畳む',
 )

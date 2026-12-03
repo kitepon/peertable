@@ -2,6 +2,8 @@
 
 この文書は、現在の製品挙動を判断するための短い正本である。設計の成立過程、完了済みcampaign、撤回済み案は[累積決定履歴](archive/plan.md)へ置き、通常の作業では読まない。
 
+実コードから機能・状態所有・異常経路を辿る入口は[機能図](feature-map/README.md)。全体図から詳細図、ファイル・関数へ進める。
+
 ## 1. 製品境界
 
 Peertableは、親に最終判断を集中させず、情報を最も持つメンバー同士が対等に協働する円卓を提供する。親はオーナーとの窓口、全体観測、外部調整を担う立場であり、メンバーの判断を代行する制御者ではない。
@@ -20,7 +22,8 @@ dotagentsは任意の工場統合とhost配線を統括するが、Peertableの�
 
 | 事実 | 正本 |
 |---|---|
-| 会話、claim、join、進捗、影響通知、配送receipt | roomのappend-only log |
+| 会話、claim、join、進捗、影響通知 | roomのappend-only log |
+| 宛先別配送receipt・bridge/親受信口health | roomのSQLite台帳 |
 | 依存付き工程、start/done、証跡、監査状態 | Lattice store（Lattice併用時だけ） |
 | 単独モードの議題 | `.team/tasks.md` |
 | コード、文書、成果物 | git |
@@ -120,7 +123,7 @@ root MCPはblock単位の所有を記録し、既存の他のblockを保つ。Cu
 
 npm releaseとroom本番のrelease/rollbackはPeertable自身が所有する。公開対象commitは既定ブランチの祖先に限り、npmは公開済み版を書き換えずfix-forwardする。npmの緊急退避は既知正常versionを明示installし、復旧後に最新へ戻す。room本番の手順とrollbackは[deploy/README.md](../deploy/README.md)を正とする。
 
-親配送のrelease gateは`npm run verify:parent-delivery`で実機受入目録を照合する。OS・harness・実行面・scenarioの期待項目は`scripts/parent-delivery-acceptance.mjs`が生成し、未実施・fixtureによる代替・検証後のsource変更・digest/version不一致を拒否する。最終sourceと配布packageを実測してからtagを作り、公開後にregistry版の導入と配送を再確認する。
+公開前のpackage gateは `scripts/prepublish.mjs` がruntime contract、既定ブランチ祖先とclean tree、package診断の順に確認する。親配送は[共通方式への移行ADR](adr/20260929-parent-delivery-aiterm-steer.md)に従い、配送記録・実SDKの親MCP・receiptを製品CIで確認する。旧方式の実機受入manifestによる公開gateは撤回済みであり、復活させない。各harnessの実機受信はリリース前に確認し、結果を記録する。fixture/ローカル試験を実機確認へ読み替えない。
 
 CIはこのリポジトリ内の再利用workflowを製品正本とする。外部dotagentsリポジトリのworkflowを製品CIの実行本体にしない。
 

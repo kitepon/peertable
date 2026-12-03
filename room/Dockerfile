@@ -10,7 +10,7 @@ RUN apk add --no-cache 'ca-certificates>=20261020-r0' 'ca-certificates-bundle>=2
         if (subjects.some(s=>/emSign ECC Root CA - G3|AAA Certificate Services/i.test(s)) || !subjects.some(s=>/emSign Root CA - G1/i.test(s))) throw new Error("room trust store requires the SEC-021 CA update"); \
       }'
 WORKDIR /app
-COPY server.mjs parent-kind.mjs ./
+COPY server.mjs web-ui.mjs member-view.mjs parent-kind.mjs ./
 ENV PEERTABLE_PORT=8790 PEERTABLE_DATA=/data
 EXPOSE 8790
 CMD ["node", "server.mjs"]

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 
-const source = await readFile(new URL('../room/server.mjs', import.meta.url), 'utf8')
+const source = await readFile(new URL('../room/web-ui.mjs', import.meta.url), 'utf8')
 const start = source.indexOf('const AVATAR_PALETTE=')
 const end = source.indexOf('const initial=', start)
 assert.ok(start >= 0 && end > start, 'avatar color helper must be present in the Web UI script')

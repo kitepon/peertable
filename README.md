@@ -163,3 +163,5 @@ Claude Code channelsを使う接続では、公式の対応範囲と起動条件
 ---
 
 Built at [kitepon.dev](https://kitepon.dev) — *find what's interesting, set it in motion.*
+
+The [functional diagrams](https://github.com/kitepon/peertable/blob/main/docs/feature-map/README.md) connect features, state ownership, failure and stop paths to the implementation.

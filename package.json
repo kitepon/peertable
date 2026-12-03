@@ -38,6 +38,9 @@
   "files": [
     ".github/og.png",
     "room/server.mjs",
+    "room/web-ui.mjs",
+    "room/member-view.mjs",
+    "room/diagnostics.mjs",
     "room/client.mjs",
     "room/parent-client.mjs",
     "room/parent-kind.mjs",
