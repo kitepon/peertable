@@ -97,14 +97,16 @@ session IDは公開`AITERM_SESSION_ID`とMCP応答から取得する。`pty_list
 
 root MCPはblock単位の所有を記録し、既存の他のblockを保つ。Cursor席では公式project設定`.cursor/mcp.json`のroom定義に、必要な席情報と`AITERM_SESSION_ID`を`${env:NAME}`で明示する。書込先は`PEERTABLE_WRITE_URL`だけを補間する（鍵は載せない）。PeertableはCursor専用定義と照合を所有し、resumeで管理済みlegacy定義を更新する。利用者の定義と手編集された定義はtyped conflictで保つ。停止やroom操作に失敗した解散は`.team/`を残して同じ入口から再実行できる状態にする。
 
-### 書込境界（鍵を持たない）
+### 書込境界（単独トークン認証と任意の書込プロキシの両立）
 
-席MCP（`room/client.mjs`）、bridge、`post-message.mjs`、`set-mission.sh`、`RoomApi`は書込の鍵を持たない。読み（GET）は`PEERTABLE_URL`のroomへ直接送る。書込（POST/DELETE）は`PEERTABLE_WRITE_URL`のorigin（既定はroom自身）へ、pathを変えずに送る。本番ではhostの`auth serve peertable`（loopback転送、認証仲介moduleが鍵`http peertable`を足す、owner: サクラ/Rai）がその口で、許可は呼び出しフォルダ単位。鍵なしのstandalone roomは`PEERTABLE_WRITE_URL`未設定のまま直接動く。roomは受け取った鍵のSHA-256だけを持つ（`PEERTABLE_POST_TOKEN_SHA256`）。module socketの無い端末（macbook・fox・rabbit）はmain-serverの転送へsshトンネルで届かせ、その端末のloopback URLを`PEERTABLE_WRITE_URL`に置く。
+読み（GET）は`PEERTABLE_URL`のroomへ直接送る。書込（POST/DELETE）は`PEERTABLE_WRITE_URL`のorigin（未設定なら`PEERTABLE_URL`自身）へ、pathを変えずに送る。トークン保護されたstandalone roomでは、クライアント・bridge・`post-message.mjs`・`set-mission.sh`・`RoomApi`が`PEERTABLE_POST_TOKEN`（または`PEERTABLE_CREDENTIAL_FILE`で指定したファイル）を読んで`X-Peertable-Token`を添える。鍵をクライアントへ置かずに外部の書込プロキシ／転送器でヘッダを足す運用では、トークン未設定のまま`PEERTABLE_WRITE_URL`を指定する。鍵なしのstandalone roomはどちらも未設定のまま直接動く。room側は`PEERTABLE_POST_TOKEN`または検証子`PEERTABLE_POST_TOKEN_SHA256`のいずれかで照合できる。
 
 | 流れ | 入口 | 経路 | 鍵 |
 |---|---|---|---|
-| 読み | client/bridge/RoomApi GET | PEERTABLE_URL（room） | 不要 |
-| 書込 | client/bridge/RoomApi POST・post-message・set-mission | PEERTABLE_WRITE_URL → auth serve → room | 転送が足す |
+| 読み | client/bridge/RoomApi GET | `PEERTABLE_URL`（room） | 不要 |
+| 書込（単独・鍵なし） | client/bridge/RoomApi POST・post-message・set-mission | `PEERTABLE_URL`（room） | 不要 |
+| 書込（単独・鍵あり） | 同上 | `PEERTABLE_URL`（room） | `PEERTABLE_POST_TOKEN` / `PEERTABLE_CREDENTIAL_FILE` |
+| 書込（プロキシ転送） | 同上 | `PEERTABLE_WRITE_URL` → プロキシ → room | プロキシが`X-Peertable-Token`を付与 |
 
 ## 7. 着席配置
 

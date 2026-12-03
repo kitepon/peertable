@@ -52,9 +52,21 @@ const ME = process.env.PEERTABLE_MEMBER
 if (!URL_BASE || !ROOM || !ME) throw new Error('PEERTABLE_URL / PEERTABLE_ROOM / PEERTABLE_MEMBER を設定すること')
 
 const api = p => `${URL_BASE}/api/${ROOM}/${p}`
-const headers = { 'Content-Type': 'application/json' }
-// 書込は host の auth serve peertable（鍵はそこが足す）へ。読みは直接 room（PEERTABLE_URL）。
-const WRITE_BASE = (process.env.PEERTABLE_WRITE_URL || URL_BASE).replace(/\/$/, '') // 未設定なら room 直接（鍵なし standalone）
+const TOKEN = (() => {
+  const direct = process.env.PEERTABLE_POST_TOKEN?.trim()
+  if (direct) return direct
+  const file = process.env.PEERTABLE_CREDENTIAL_FILE?.trim()
+  if (!file) return null
+  let value
+  try { value = readFileSync(file, 'utf8').trim() } catch {
+    throw new Error('PEERTABLE_CREDENTIAL_UNREADABLE: credential fileを読めない')
+  }
+  if (!value) throw new Error('PEERTABLE_CREDENTIAL_INVALID: credential fileが空')
+  return value
+})()
+const headers = { 'Content-Type': 'application/json', ...(TOKEN ? { 'X-Peertable-Token': TOKEN } : {}) }
+// 書込は PEERTABLE_WRITE_URL（未設定なら room 直接）。トークンが設定されていれば X-Peertable-Token を添える。
+const WRITE_BASE = (process.env.PEERTABLE_WRITE_URL || URL_BASE).replace(/\/$/, '')
 const writeApi = p => `${WRITE_BASE}/api/${ROOM}/${p}`
 // room 全体宛と自分が明示された発言を新着として処理する。
 const relevant = m => Array.isArray(m.to_names)

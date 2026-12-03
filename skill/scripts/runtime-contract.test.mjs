@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+
+import { resolvePostToken, writeHeaders, writeUrl } from './seat-usage.mjs'
 
 import { latticeTaskAvailable } from './alarm-condition.mjs'
 import { boundedRecent, boundedUnread } from '../../room/message-bounds.mjs'
@@ -90,8 +91,31 @@ test('room未読は返した位置までだけ進み残りを次回へ保つ', (
   assert.match(first.text, /read_unreadを再実行/u)
 })
 
-test('親post入口は書込を共通のwriteUrl経由にし、鍵を持たない', () => {
+test('親post入口は書込を共通のwriteUrlとwriteHeaders経由にする', () => {
   const source = readFileSync(new URL('./post-message.mjs', import.meta.url), 'utf8')
-  assert.ok(source.includes("import { writeUrl } from './seat-usage.mjs'"))
-  assert.ok(!source.includes('X-Peertable-Token') && !source.includes('x-peertable-token'))
+  assert.ok(source.includes("import { writeHeaders, writeUrl } from './seat-usage.mjs'"))
+  assert.ok(source.includes('const headers = writeHeaders()'))
+})
+
+test('writeUrl・resolvePostToken・writeHeadersは単独鍵あり・鍵なし・書込プロキシの3形態を扱う', () => {
+  assert.equal(writeUrl('http://room.example/api/r/messages?x=1', {}), 'http://room.example/api/r/messages?x=1')
+  assert.equal(writeUrl('http://room.example/api/r/messages?x=1', { PEERTABLE_WRITE_URL: 'http://127.0.0.1:18861/' }), 'http://127.0.0.1:18861/api/r/messages?x=1')
+  assert.equal(resolvePostToken({}), null)
+  assert.deepEqual(writeHeaders({}, {}), { 'Content-Type': 'application/json' })
+  assert.deepEqual(writeHeaders({}, { PEERTABLE_POST_TOKEN: ' direct-tok ' }), {
+    'Content-Type': 'application/json',
+    'X-Peertable-Token': 'direct-tok',
+  })
+  const dir = mkdtempSync(join(tmpdir(), 'pt-cred-'))
+  try {
+    const cred = join(dir, 'token')
+    writeFileSync(cred, 'file-tok\n', { mode: 0o600 })
+    assert.equal(resolvePostToken({ PEERTABLE_CREDENTIAL_FILE: cred }), 'file-tok')
+    assert.deepEqual(writeHeaders({}, { PEERTABLE_CREDENTIAL_FILE: cred }), {
+      'Content-Type': 'application/json',
+      'X-Peertable-Token': 'file-tok',
+    })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

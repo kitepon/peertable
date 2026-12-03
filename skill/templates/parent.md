@@ -69,7 +69,7 @@ claimと工程完了は`post(to: "all")`、ターン終了時の次の行動は�
 
 1. 新しい shell では、最初に次のブロックをそのまま読み込む。`PEERTABLE_PROJECT` は対象 project の
    絶対 path、`PEERTABLE_PARENT_NAME` は親の room 名へ置き換える。`setup-state.json` から room の URL/name を
-   復元する。書込は鍵を持たず、`PEERTABLE_WRITE_URL`（host の `auth serve peertable` のURL）があればそこへ、無ければ room へ直接送る。room 名は URL path 用に percent-encode するため、日本語名でも同じ入口を使える。
+   復元する。書込先は `PEERTABLE_WRITE_URL` があればそこへ、無ければ room へ直接送る（トークン保護された room では `PEERTABLE_POST_TOKEN` または `PEERTABLE_CREDENTIAL_FILE` を設定）。room 名は URL path 用に percent-encode するため、日本語名でも同じ入口を使える。
 
 <!-- parent-rejoin-shell:start -->
 ```sh

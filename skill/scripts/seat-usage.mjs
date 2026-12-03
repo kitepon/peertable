@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolveWindowsCommand, resolveWindowsLatticeCommand } from './platform/windows/resolve-lattice-command.mjs'
 
 export function supportsMemberObservation(payload) {
@@ -19,13 +19,32 @@ export function resolveLatticeInvocation(cli, argv, {
   return resolveWindowsCommand(cli, argv, { platform, exists, pwsh })
 }
 
-// 書込は鍵を持たない。PEERTABLE_WRITE_URL に host の auth serve peertable（loopback転送、例 http://127.0.0.1:18861）を置くと、鍵はそこが足す。読みは直接 room へ。
-// 未設定なら room 直接（鍵なしの standalone room 用）。
-export const writeUrl = url => {
-  const base = process.env.PEERTABLE_WRITE_URL?.replace(/\/$/, '')
+// 書込先 URL（PEERTABLE_WRITE_URL があればプロキシ転送先、未設定なら room 直接）。読みは常に PEERTABLE_URL。
+export const writeUrl = (url, env = process.env) => {
+  const base = env.PEERTABLE_WRITE_URL?.replace(/\/$/, '')
   if (!base) return url
   const u = new URL(url)
   return `${base}${u.pathname}${u.search}`
+}
+
+// 単独利用のトークン認証（PEERTABLE_POST_TOKEN または PEERTABLE_CREDENTIAL_FILE）。未設定なら null（鍵なし / プロキシ付与）。
+export function resolvePostToken(env = process.env) {
+  const direct = env.PEERTABLE_POST_TOKEN?.trim()
+  if (direct) return direct
+  const file = env.PEERTABLE_CREDENTIAL_FILE?.trim()
+  if (!file) return null
+  const value = readFileSync(file, 'utf8').trim()
+  if (!value) throw new Error('PEERTABLE_CREDENTIAL_INVALID: credential fileが空')
+  return value
+}
+
+export function writeHeaders(extra = {}, env = process.env) {
+  const token = resolvePostToken(env)
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { 'X-Peertable-Token': token } : {}),
+    ...extra,
+  }
 }
 
 /**

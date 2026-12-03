@@ -1,13 +1,17 @@
 // roomのHTTP境界。失敗応答を空の台帳として扱わない。
-import { writeUrl } from './seat-usage.mjs'
+import { readFileSync } from 'node:fs'
+import { writeHeaders, writeUrl } from './seat-usage.mjs'
 
 export class RoomApi {
-  constructor(state, { fetchImpl = fetch } = {}) {
+  constructor(state, { credential = null, fetchImpl = fetch } = {}) {
     this.base = `${state.server_url.replace(/\/$/, '')}/api/${encodeURIComponent(state.room)}`
+    this.credential = credential
     this.fetch = fetchImpl
   }
   async request(path, { method = 'GET', body } = {}) {
-    const headers = { 'Content-Type': 'application/json' }
+    const headers = method === 'GET'
+      ? { 'Content-Type': 'application/json' }
+      : writeHeaders(this.credential ? { 'X-Peertable-Token': readFileSync(this.credential, 'utf8').trim() } : {})
     const target = path ? `${this.base}/${path}` : this.base
     let response
     try {

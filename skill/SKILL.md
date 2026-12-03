@@ -18,7 +18,7 @@ installはprojectやroomを探索・再構築しない。更新したprojectへ�
 ## 前提と所有範囲
 
 - Node.js 24以降とPeertable、統合`pty_send`の公開receiptに対応したAiterm MCP、使用するharnessの公式CLIと認証、稼働中のroomサーバーが必要。Aitermの導入と診断はAitermの正規入口を使う。
-- 書込は鍵を持たない。host の `auth serve peertable`（loopback転送、鍵はそこが足す）のURLを `PEERTABLE_WRITE_URL` に置くと、席・bridge・`post-message.mjs` の書込はそこへ向く。未設定なら room へ直接送る（鍵なしの standalone room）。読みは常に `PEERTABLE_URL`。
+- 読みは常に `PEERTABLE_URL`。書込先は `PEERTABLE_WRITE_URL`（未設定なら `PEERTABLE_URL` へ直接送信）。トークン保護された standalone room では `PEERTABLE_POST_TOKEN` または `PEERTABLE_CREDENTIAL_FILE` を設定すると `X-Peertable-Token` を添えて書き込む。外部の書込プロキシでヘッダを足す運用ではトークン未設定のまま `PEERTABLE_WRITE_URL` を指定する。
 - Lattice併用はオーナーが明示した場合だけ。単独モードはLatticeに依存しない。
 - スキルを呼んだセッション自身が親として着卓する。専用の親セッションは作らない。
 - 生成物は`.team/`へ置く。rootの`.mcp.json`は既存の他のMCPを保ち、Peertableのroom blockだけを追加する。既存room blockが別の接続ならエラーで止まる。作成・所有記録は`.team/setup-state.json`に残す。

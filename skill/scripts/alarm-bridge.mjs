@@ -20,8 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFile
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
-import { writeUrl } from './seat-usage.mjs'
-import { resolveLatticeExecutable } from './seat-usage.mjs'
+import { resolveLatticeExecutable, writeHeaders, writeUrl } from './seat-usage.mjs'
 import { latticeTaskAvailable } from './alarm-condition.mjs'
 import { observePidCommand } from './seat-identity.mjs'
 import { updateBridgeProgress } from './bridge-record-live.mjs'
@@ -72,7 +71,7 @@ process.on('SIGINT', cleanup)
 async function wake(seat, note) {
   const res = await fetch(writeUrl(`${url}/api/${encodeURIComponent(room)}/messages`), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: writeHeaders(),
     body: JSON.stringify({ from: 'alarm', to: seat, body: `[待機解放条件成立] ${note}` }),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)

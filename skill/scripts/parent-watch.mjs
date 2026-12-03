@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { resolveLatticeExecutable, writeUrl } from './seat-usage.mjs'
+import { resolveLatticeExecutable, writeHeaders, writeUrl } from './seat-usage.mjs'
 import { addressedToParent as messageAddressedToParent, latticeStaffingChanged, tableStallUpdate } from './parent-watch-logic.mjs'
 import { ParentSpool, digest } from './parent-delivery.mjs'
 import { RoomApi } from './room-api.mjs'
@@ -259,7 +259,7 @@ async function postParentReceipt(seq) {
   try {
     const res = await fetch(writeUrl(`${serverUrl}/api/${encodeURIComponent(room)}/deliveries`), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: writeHeaders(),
       body: JSON.stringify({ seq, recipient: parent, result: 'delivered', reason: 'parent_watch' }),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)

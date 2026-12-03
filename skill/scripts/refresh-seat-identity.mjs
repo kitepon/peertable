@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 import { AitermClient } from './aiterm-client.mjs'
 import { seatSessionId } from './seat-session.mjs'
-import { writeUrl } from './seat-usage.mjs'
+import { writeHeaders, writeUrl } from './seat-usage.mjs'
 
 export function refreshSeatRecord(raw, observed, recordedAt) {
   if (!Number.isSafeInteger(raw?.pid) || raw.pid < 1) {
@@ -82,7 +82,7 @@ if (isCli) {
     process.exit(0)
   }
   const body = JSON.stringify({ name, argv_digest: next.argv_digest, identity_recorded_at: next.recorded_at })
-  const res = await fetch(writeUrl(`${api}/members`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+  const res = await fetch(writeUrl(`${api}/members`), { method: 'POST', headers: writeHeaders(), body })
   if (!res.ok) throw new Error(`POST members: HTTP ${res.status}`)
   process.stdout.write(`${JSON.stringify({
     outcome: 'updated',
