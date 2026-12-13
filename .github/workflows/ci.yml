@@ -19,15 +19,21 @@ permissions:
 jobs:
   deployment:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
       - name: deployment retention and interrupted reception
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy -p 'test_*.py'
 
   ownership:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
       - name: product owns its CI contract
         shell: bash
         run: |
@@ -43,6 +49,51 @@ jobs:
             echo '外部actionは40桁のcommit SHAへ固定してください。' >&2
             exit 1
           fi
+
+  pr-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Check if code changed
+        id: diff
+        shell: bash
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          CHANGED=$(git diff --name-only "$BASE"...HEAD)
+          if [ -z "$CHANGED" ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$CHANGED" | grep -qvE '\.(md|txt|png|jpe?g|gif|svg|webp)$|^LICENSE$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Docs/assets-only change; skipping install and tests."
+          fi
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: steps.diff.outputs.code == 'true'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        if: steps.diff.outputs.code == 'true'
+        run: npm ci
+      - name: Run affected tests via testgate
+        if: steps.diff.outputs.code == 'true'
+        shell: bash
+        run: |
+          rm -rf "${{ runner.temp }}/testgate"
+          git init -q "${{ runner.temp }}/testgate"
+          git -C "${{ runner.temp }}/testgate" fetch -q --depth 1 https://github.com/kitepon/testgate.git a847b74301bb1324c9c64739795113c3f3637a1d
+          git -C "${{ runner.temp }}/testgate" checkout -q FETCH_HEAD
+          node "${{ runner.temp }}/testgate/bin/testgate.mjs" run \
+            --base "origin/${{ github.base_ref }}" \
+            -- node --test room/ skill/scripts/ scripts/
+          tail -n 1 "${XDG_STATE_HOME:-$HOME/.local/state}/testgate/log.jsonl" || true
 
   full:
     # 製品側の検証契約を dotagents の将来変更から独立させる。
