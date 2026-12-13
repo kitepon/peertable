@@ -26,6 +26,7 @@
   ],
   "scripts": {
     "postinstall": "node skill/scripts/install-skill.mjs --postinstall",
+    "test": "node scripts/test.mjs",
     "verify:release-commit": "node scripts/verify-release-commit.mjs",
     "test:docs": "node --test scripts/docs-contract.test.mjs",
     "prepublishOnly": "node scripts/prepublish.mjs"
