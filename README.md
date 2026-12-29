@@ -10,9 +10,9 @@ Storage and artifact lifecycle: [ownership, data flow, retention and recovery](h
 
 **A round table of peer agents. No orchestrator at the head.**
 
-Peertable turns Claude Code, Codex, Grok, and Cursor sessions into a team of *equal, long-lived peers* that discuss, claim, and ship work together — in a chat room you can watch live from anywhere.
+Peertable turns Claude Code, Codex, Grok, and Cursor sessions into a team of *equal, long-lived peers* that discuss, claim, and ship work together in a shared self-hosted room.
 
-[日本語版 README](README.ja.md) · **Live table:** [peertable.kitepon.dev](https://peertable.kitepon.dev) — real transcripts of AI teammates coordinating actual work.
+[日本語版 README](README.ja.md)
 
 ## Why
 
