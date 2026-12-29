@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "mode": "narrowed",
+  "tests": [
+    "skill/scripts/parent-platform-darwin-exit.test.mjs",
+    "skill/scripts/parent-platform-atomic.test.mjs",
+    "skill/scripts/parent-process.test.mjs",
+    "skill/scripts/parent-backup.test.mjs",
+    "skill/scripts/runtime-launch-command.test.mjs",
+    "skill/scripts/install-skill.test.mjs",
+    "skill/scripts/project-scaffold.test.mjs"
+  ]
+}

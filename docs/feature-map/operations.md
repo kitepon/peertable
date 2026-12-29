@@ -57,7 +57,7 @@ flowchart TD
 
 `package.json`がbin/filesを所有し、`room/Dockerfile`がserverの相対import一式とCA検査を持つ。新しいweb-ui/member-viewはDockerへ、diagnosticsを含む3moduleはnpmへ同梱する。`prepublish.mjs`はruntime-contract→verifyReleaseCommit（HEADがorigin既定branch祖先/clean）→client diagnosticsの順。npm publish実行時にこのgateを通り、registry公開はその後。候補branchのlocal packを公開gate合格として扱わない。
 
-`.github/workflows/ci.yml`→製品所有product-full-ciが、Markdownだけなら文書確認、製品差分なら3OS matrixで同じfull-commandを呼ぶ。ローカルのrun-product-ci成功はそのホスト/依存版での範囲に限る。`FACTORY_CI_JOBS`は利用可能CPUから設定するが、共有runner内部の管理は対象外。
+`.github/workflows/ci.yml`→製品所有product-full-ciが、Markdownだけなら文書確認、製品差分なら`classify`（`testgate check-mac-scope`による`.testgate-mac.json`・workflow検査）→`linux`（`linux-workstation`全試験）・独立`windows`→`linux`成功後の`macos`（`.testgate-mac.json`のmacOS固有試験、`macos_full`手動指定時のみ全件）→`gate`で検証する。`ownership`も`check-mac-scope --workflows-only`を検証する。ローカルのrun-product-ci成功はそのホスト/依存版での範囲に限る。`FACTORY_CI_JOBS`は利用可能CPUから設定するが、共有runner内部の管理は対象外。
 
 `deploy-room.py`はflock→pending永続化→compose up→15回まで受入→current/previous/accepted保存→cleanup。受入はimage本人、履歴prefix、公開room集合、空POSTの400/誤token403、公開SSE pingを確認する。empty historyの時は認証/SSE probeを行うroomがない。cleanupはmount/current/previous/全候補archiveを先に確認し、参照が変われば削除を止める。accepted/deferred=exit3は受入済みserviceをrollbackしない。受入前失敗=exit1はpendingを保持する。明示の途中取消APIや自動rollbackはない。
 

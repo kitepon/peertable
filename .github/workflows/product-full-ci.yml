@@ -21,6 +21,11 @@ on:
         required: false
         default: all
         type: string
+      macos_full:
+        description: macos-nativeでも全試験を実行する
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -31,6 +36,9 @@ jobs:
     timeout-minutes: 10
     outputs:
       product_change: ${{ steps.changes.outputs.product_change }}
+      environments: ${{ steps.changes.outputs.environments }}
+      mac_scope_verified: ${{ steps.macscope.outputs.verified }}
+      mac_scope_json: ${{ steps.macscope.outputs.scope_json }}
     steps:
       - name: checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -52,6 +60,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REQUESTED_ENVIRONMENT: ${{ inputs.environment }}
         run: |
           product_change=true
           reason="product change"
@@ -86,8 +95,39 @@ jobs:
             fi
           fi
 
+          # Linuxの論理環境名 linux-native は現役の工場ラベル linux-workstation へ対応づける。
+          case "$REQUESTED_ENVIRONMENT" in
+            all)
+              environments='["linux-workstation","windows-native","macos-native"]'
+              ;;
+            linux-native)
+              environments='["linux-workstation"]'
+              ;;
+            macos-native|windows-native)
+              environments="[\"$REQUESTED_ENVIRONMENT\"]"
+              ;;
+            *)
+              echo "Unsupported environment: $REQUESTED_ENVIRONMENT" >&2
+              exit 1
+              ;;
+          esac
+
           printf 'product_change=%s\n' "$product_change" >> "$GITHUB_OUTPUT"
-          printf 'CI classification: %s\n' "$reason"
+          printf 'environments=%s\n' "$environments" >> "$GITHUB_OUTPUT"
+          printf 'CI classification: %s (environments=%s)\n' "$reason" "$environments"
+      - name: macOS scope intake gate
+        id: macscope
+        if: steps.changes.outputs.product_change == 'true' && contains(fromJSON(steps.changes.outputs.environments), 'macos-native')
+        shell: bash
+        env:
+          MACOS_FULL_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_full == true }}
+        run: |
+          rm -rf "${{ runner.temp }}/testgate" && git init -q "${{ runner.temp }}/testgate" && git -C "${{ runner.temp }}/testgate" fetch -q --depth 1 https://github.com/kitepon/testgate.git 112c18568e6e62f8d1cdf4405dbaadb6d2b1d93e && git -C "${{ runner.temp }}/testgate" checkout -q FETCH_HEAD
+          override=(); if [ "$MACOS_FULL_OVERRIDE" = true ]; then override=(--override-full); fi
+          scope_json=$(node "${{ runner.temp }}/testgate/bin/testgate.mjs" check-mac-scope --gha-annotations "${override[@]}")
+          printf '%s\n' "$scope_json"
+          printf 'verified=true\n' >> "$GITHUB_OUTPUT"
+          printf 'scope_json=%s\n' "$scope_json" >> "$GITHUB_OUTPUT"
       - name: documentation check
         if: steps.changes.outputs.product_change == 'false'
         shell: bash
@@ -98,46 +138,134 @@ jobs:
         run: |
           printf 'Markdown-only change: product full CI is not required.\n'
 
-  full:
+  linux:
     needs: classify
-    if: needs.classify.outputs.product_change == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        environment: ${{ fromJSON(inputs.environment != 'all' && format('["{0}"]', inputs.environment) || '["macos-native","linux-native","windows-native"]') }}
+    if: needs.classify.outputs.product_change == 'true' && contains(fromJSON(needs.classify.outputs.environments), 'linux-workstation')
+    name: full (linux-workstation)
     timeout-minutes: 30
-    # Linuxの論理環境名は維持し、現役の工場workstationへ接続する。
-    runs-on: [self-hosted, factory, "${{ matrix.environment == 'linux-native' && 'linux-workstation' || matrix.environment }}"]
+    runs-on: [self-hosted, factory, linux-workstation]
     steps:
       - name: checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       - name: logical CPU parallelism
-        if: matrix.environment != 'windows-native'
         shell: bash
         run: |
           jobs=$(node -p "require('node:os').availableParallelism()")
           printf 'FACTORY_CI_JOBS=%s\n' "$jobs" >> "$GITHUB_ENV"
+      - name: dependency install
+        if: inputs.dependency-command != ''
+        shell: bash
+        run: ${{ inputs.dependency-command }}
+      - name: product full test
+        shell: bash
+        run: ${{ inputs.full-command }}
+
+  windows:
+    needs: classify
+    if: needs.classify.outputs.product_change == 'true' && contains(fromJSON(needs.classify.outputs.environments), 'windows-native')
+    name: full (windows-native)
+    timeout-minutes: 30
+    runs-on: [self-hosted, factory, windows-native]
+    steps:
+      - name: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
       - name: logical CPU parallelism
-        if: matrix.environment == 'windows-native'
         shell: pwsh
         run: |
           $jobs = node -p "require('node:os').availableParallelism()"
           "FACTORY_CI_JOBS=$jobs" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: dependency install
-        if: inputs.dependency-command != '' && matrix.environment != 'windows-native'
-        shell: bash
+        if: inputs.dependency-command != ''
+        shell: pwsh
         run: ${{ inputs.dependency-command }}
+      - name: product full test
+        shell: pwsh
+        run: ${{ inputs.full-command }}
+
+  macos:
+    # Linuxが落ちた時はMacBookを使わない。手動でmacos-native単独指定した時だけLinuxがskipでも流す。
+    needs: [classify, linux]
+    if: >-
+      always() &&
+      needs.classify.result == 'success' &&
+      needs.classify.outputs.product_change == 'true' &&
+      needs.classify.outputs.mac_scope_verified == 'true' &&
+      contains(fromJSON(needs.classify.outputs.environments), 'macos-native') &&
+      (
+        needs.linux.result == 'success' ||
+        (
+          needs.linux.result == 'skipped' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.environment == 'macos-native'
+        )
+      )
+    name: full (macos-native)
+    env:
+      PRODUCT_CI_MACOS_FULL: ${{ (github.event_name == 'workflow_dispatch' && inputs.macos_full) && '1' || '' }}
+      PRODUCT_CI_MAC_SCOPE_JSON: ${{ needs.classify.outputs.mac_scope_json }}
+    timeout-minutes: 30
+    runs-on: [self-hosted, factory, macos-native]
+    steps:
+      - name: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: logical CPU parallelism
+        shell: bash
+        run: |
+          jobs=$(node -p "require('node:os').availableParallelism()")
+          printf 'FACTORY_CI_JOBS=%s\n' "$jobs" >> "$GITHUB_ENV"
       - name: dependency install
-        if: inputs.dependency-command != '' && matrix.environment == 'windows-native'
-        shell: pwsh
+        if: inputs.dependency-command != ''
+        shell: bash
         run: ${{ inputs.dependency-command }}
       - name: product full test
-        if: matrix.environment != 'windows-native'
         shell: bash
         run: ${{ inputs.full-command }}
-      - name: product full test
-        if: matrix.environment == 'windows-native'
-        shell: pwsh
-        run: ${{ inputs.full-command }}
+
+  gate:
+    needs: [classify, linux, windows, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: verify product CI results
+        shell: bash
+        env:
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          PRODUCT_CHANGE: ${{ needs.classify.outputs.product_change }}
+          ENVIRONMENTS: ${{ needs.classify.outputs.environments }}
+          LINUX_RESULT: ${{ needs.linux.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+        run: |
+          if [ "$CLASSIFY_RESULT" != "success" ]; then
+            echo "classify failed: $CLASSIFY_RESULT" >&2
+            exit 1
+          fi
+          if [ "$PRODUCT_CHANGE" = "false" ]; then
+            echo "Docs-only change verified by classify."
+            exit 0
+          fi
+          ok=true
+          check_env() {
+            local env_name="$1"
+            local result="$2"
+            if printf '%s' "$ENVIRONMENTS" | grep -q "\"$env_name\""; then
+              if [ "$result" != "success" ]; then
+                echo "Environment $env_name did not succeed: $result" >&2
+                ok=false
+              fi
+            fi
+          }
+          check_env "linux-workstation" "$LINUX_RESULT"
+          check_env "windows-native" "$WINDOWS_RESULT"
+          check_env "macos-native" "$MACOS_RESULT"
+          if [ "$ok" != "true" ]; then
+            exit 1
+          fi
+          echo "All planned environments succeeded: $ENVIRONMENTS"

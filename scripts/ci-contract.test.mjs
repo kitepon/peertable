@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { resolveMacosTests } from './run-product-ci.mjs'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const caller = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
@@ -68,4 +69,33 @@ test('Windows native CIとruntimeはPowerShell 7だけを使う', () => {
     .join('\n')
   assert.doesNotMatch(runtime, /['"](?:powershell|cmd)\.exe['"]|process\.env\.ComSpec/iu)
   assert.match(runtime, /pwsh\.exe/u)
+})
+
+test('.testgate-mac.jsonを正本にしてmacos-nativeだけを絞り、Linux/Windowsとoverride全件を保つ', () => {
+  const macManifest = JSON.parse(readFileSync(path.join(root, '.testgate-mac.json'), 'utf8'))
+  assert.equal(macManifest.version, 1)
+  assert.equal(macManifest.mode, 'narrowed')
+  assert.ok(Array.isArray(macManifest.tests) && macManifest.tests.length > 0)
+  for (const rel of macManifest.tests) {
+    assert.ok(existsSync(path.join(root, rel)), `${rel}が存在しません`)
+  }
+  assert.deepEqual(resolveMacosTests('darwin', {}), macManifest.tests)
+  assert.deepEqual(
+    resolveMacosTests('darwin', { PRODUCT_CI_MAC_SCOPE_JSON: JSON.stringify({ tests: ['skill/scripts/parent-process.test.mjs'] }) }),
+    ['skill/scripts/parent-process.test.mjs'],
+  )
+  assert.equal(resolveMacosTests('darwin', { PRODUCT_CI_MACOS_FULL: '1' }), null)
+  assert.equal(resolveMacosTests('linux', {}), null)
+  assert.equal(resolveMacosTests('win32', {}), null)
+
+  assert.match(caller, /check-mac-scope --workflows-only --gha-annotations/u)
+  assert.match(reusable, /check-mac-scope --gha-annotations/u)
+  const macosJob = reusable.split('\n  macos:\n')[1].split('\n  gate:\n')[0]
+  assert.match(macosJob, /needs: \[classify, linux\]/u)
+  assert.match(macosJob, /needs\.classify\.outputs\.mac_scope_verified == 'true'/u)
+  assert.match(macosJob, /needs\.linux\.result == 'success'/u)
+  const windowsJob = reusable.split('\n  windows:\n')[1].split('\n  macos:\n')[0]
+  assert.match(windowsJob, /needs: classify/u)
+  const gateJob = reusable.split('\n  gate:\n')[1]
+  assert.match(gateJob, /needs: \[classify, linux, windows, macos\]/u)
 })
